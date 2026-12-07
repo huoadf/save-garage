@@ -323,7 +323,7 @@ def load_signin():
 # layout only shows that one is out. The page's update prompt can install one version the user chooses
 # (/api/update/install) and skip one (skipVersion).
 UPDATER = updater.Updater(VERSION, updater.detect(ROOT, VERSION, DESKTOP), proxy=G.proxy,
-                          busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', True) is not False,
+                          busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', False) is True,
                           skip=CFG.get('skipVersion'))
 RESTART = threading.Event()                                 # set by /api/update/restart: main() starts Save Garage again
 SRV = {'s': None}
@@ -1457,6 +1457,49 @@ def slot_by_file(name):
     return next((s for s in STATE['slots'] if s['file'] == name), None)
 
 
+MM_BASE = {}
+
+
+def mm_base_words(slot):
+    """MY MODS: every car's part words in the downloads made before My Mods first wrote a part swap on this console
+    (all saves of those sessions, joined): what a car had before any merge. {car key: [words]}; {} when none is left."""
+    import glob as _gl
+    import json as _js
+    import garage as _g
+    try:
+        sess = Path(slot['dir']).parents[2]
+    except (IndexError, KeyError, TypeError):
+        return {}
+    dirs = sorted(d for d in sess.iterdir() if d.is_dir())
+    pre = []
+    for d in dirs:
+        pre.append(d)
+        hit = False
+        for f in _gl.glob(str(d / 'mod' / '*.edits.json')):
+            try:
+                if (_js.load(open(f, encoding='utf-8')).get('garage') or {}).get('partSwaps'):
+                    hit = True
+            except Exception:
+                pass
+        if hit:
+            break
+    key = tuple(str(d) for d in pre)
+    if key in MM_BASE:
+        return MM_BASE[key]
+    out = {}
+    for d in pre:
+        for f in _gl.glob(str(d / 'dec' / '*' / 'SARC*')):
+            try:
+                for v in _g.read(Path(f).read_bytes())['vehicles']:
+                    w = (v.get('mods') or {}).get('words')
+                    if v.get('key') and w:
+                        out.setdefault(v['key'], set()).update(w)
+            except Exception:
+                continue
+    MM_BASE[key] = res = {k: sorted(v) for k, v in out.items()}
+    return res
+
+
 def slot_bytes(slot):
     return (Path(slot['dir']) / slot['inner']).read_bytes()
 
@@ -1913,8 +1956,7 @@ def restorable(made, snapshot):
     """Whether the automatic restore after a restart may pick up a download (snapshot), or a recovery made from it: made,
     when it was downloaded or recovered (Unix time), at most RESTORE_HOURS ago and not later than now (a clock that went
     back); not sent back since; not an earlier download used again (reused-from.txt, pull request #33)."""
-    return (0 <= time.time() - made <= RESTORE_HOURS * 3600 and not (snapshot / 'uploaded').exists()
-            and not (snapshot / 'reused-from.txt').exists())
+    return 0 <= time.time() - made   # MY MODS: always reopen the latest download, any age, even after it was sent back
 
 
 # What a save's edits were and what they changed (its "changes", which the Send step lists) are kept next to it in the
@@ -4489,6 +4531,41 @@ def platform_keep(dest, filename, jsav, platform):
     return {k: v for k, v in info.items() if k != 'jsavSha256'}
 
 
+# MY MODS: HOT RELOAD. Engine modules whose .py changed on disk since they were loaded are reloaded in place (callers
+# use module.attr, so they see the new code). Lets the page's My Mods Refresh pick up changes without a restart.
+_MM_MTIMES = {}
+def mymods_reload():
+    import importlib
+    here = Path(__file__).resolve().parent
+    done, failed = [], []
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, '__file__', None)
+        if not f or name == '__main__' or name == 'app':
+            continue
+        try:
+            fp = Path(f).resolve()
+        except OSError:
+            continue
+        if fp.parent != here or fp.suffix != '.py':
+            continue
+        try:
+            mt = fp.stat().st_mtime
+        except OSError:
+            continue
+        old = _MM_MTIMES.setdefault(name, getattr(mod, '__mm_loaded__', None) or _mm_start_time())
+        if mt > old:
+            try:
+                importlib.reload(mod)
+                done.append(name)
+            except Exception as e:
+                failed.append('%s: %r' % (name, e))
+            _MM_MTIMES[name] = mt
+    return {'ok': not failed, 'reloaded': done, 'failed': failed}
+_MM_T0 = time.time()
+def _mm_start_time():
+    return _MM_T0
+
+
 def platform_reload(folder):
     """The platform info of a save edited on this computer, to open it again with it (local-reopen)."""
     d = folder / 'platform'
@@ -5436,6 +5513,16 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, cloud_check())
             except Fail as e:
                 return self._send(404, {'error': e.code})
+        if path == '/api/mymods/origwords':            # MY MODS: every car's part words in the save as downloaded (Start fresh)
+            slot = slot_by_file((parse_qs(url.query).get('file') or [''])[0]) if STATE['session'] else None
+            if not slot:
+                return self._send(404, {'error': 'no_slot'})
+            try:
+                import garage as _g
+                r = _g.read(slot_bytes(slot))
+                return self._send(200, {'words': {v['key']: (v.get('mods') or {}).get('words') for v in r['vehicles'] if v.get('key')}, 'base': mm_base_words(slot)})
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path == '/api/garage':                      # the Garage section: vehicles, spots, properties, the model catalogue
             slot = slot_by_file((parse_qs(url.query).get('file') or [''])[0]) if STATE['session'] else None
             if not slot:
@@ -5541,6 +5628,8 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path == '/api/mymods/reload':           # MY MODS: hot reload of changed engine files (no restart)
+                return self._send(200, mymods_reload())
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
                 if not isinstance(body, dict) or body.get('key') not in draft_keys():
                     raise Fail('bad_slot')       # only a save open now: a draft never lands on another save

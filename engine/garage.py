@@ -917,6 +917,43 @@ SPOT = [J('slotid_vehicle_%d' % k) for k in range(3)]
 SPOT_INDEX = {h: k for k, h in enumerate(SPOT)}
 SPOT_ORDER = {(1, False): (0,), (2, False): (1, 0), (3, False): (0, 1, 2), (1, True): (0,), (2, True): (0, 1), (3, True): (0, 1, 2)}
 TRUNK_ITEM = {n: J('vehicle_trunk_storage_%d' % n) for n in (2, 4, 6)}
+TRUNK_SIZES = {n: J('vehicle_trunk_storage_%d' % n) for n in (2, 4, 6, 10)}
+TRUNK_SIZE_BY_ITEM = {h: n for n, h in TRUNK_SIZES.items()}
+TRUNK_SLOTS = tuple(J('slotid_trunk_slot_%d' % i) for i in range(10))
+TRUNK_SLOT_INDEX = {h: i for i, h in enumerate(TRUNK_SLOTS)}
+S_STASH_CONTENT = 0xe2f17c38
+TRUNK_BAGS = (
+    {'id': '8c703474', 'label': 'Narcotics Stash Bag', 'kind': 'narcotics'},
+    {'id': '970d49ae', 'label': 'Jewelry Stash Bag (A)', 'kind': 'jewelry'},
+    {'id': '0f8b3aa4', 'label': 'Jewelry Stash Bag (B)', 'kind': 'jewelry'},
+)
+TRUNK_COMMODITIES = (
+    {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1200, 'bag': '8c703474'},
+    {'id': '446b2ffd', 'label': 'Crystal (Meth)', 'unitValue': 830, 'bag': '8c703474'},
+    {'id': '1447376b', 'label': 'Acid', 'unitValue': 0, 'bag': '8c703474'},
+    {'id': 'f0c21b48', 'label': 'Jewelry (High-tier)', 'unitValue': 210, 'bag': '970d49ae'},
+    {'id': '961ede90', 'label': 'Jewelry (Low-tier)', 'unitValue': 90, 'bag': '970d49ae'},
+)
+TRUNK_PRESETS = (
+    {'id': 'cocaine_99', 'label': 'Cocaine Bag (×99 — $118,800)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': 'e60d02f5', 'qty': 99}]},
+    {'id': 'cocaine_999', 'label': 'Cocaine Bag (×999 — $1,198,800, exp.)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': 'e60d02f5', 'qty': 999}]},
+    {'id': 'meth_99', 'label': 'Crystal / Meth Bag (×99 — $82,170)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': '446b2ffd', 'qty': 99}]},
+    {'id': 'acid_99', 'label': 'Acid Bag (×99)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': '1447376b', 'qty': 99}]},
+    {'id': 'jewelry_99', 'label': 'Jewelry Bag (×99 High-tier — $20,790)', 'item': '970d49ae', 'qty': 1,
+     'contents': [{'item': 'f0c21b48', 'qty': 99}]},
+)
+_TRUNK_BAG_BY_ID = {b['id']: b for b in TRUNK_BAGS}
+_TRUNK_COMM_BY_ID = {c['id']: c for c in TRUNK_COMMODITIES}
+TRUNK_CATALOG = {
+    'sizes': [0, 2, 4, 6, 10],
+    'bags': list(TRUNK_BAGS),
+    'commodities': list(TRUNK_COMMODITIES),
+    'presets': list(TRUNK_PRESETS),
+}
 # VehicleBitSets (RED TAG in the module notes). PARKED_BITS: what the game writes for an owned car parked in a garage spot
 # (every registered, bought or story car of the owner's game-only saves), and what an added car with a record gets.
 # REGISTERED_BITS: what 1.42.2 to 1.44.1 wrote instead (32 | 16, the value Neon Tide and SaveRift's generator write); kept
@@ -1758,7 +1795,7 @@ def _upgrades(v, recs, cars):
     out = {}
     for r in v['vehicles']:
         car = cars.get(r['guid']) or {'key': None, 'index': None, 'why': 'layout'}
-        why = None if car['why'] in (None, 'no_plate') else car['why']
+        why = None if car['why'] in (None, 'no_plate', 'street_record') else car['why']   # MY MODS: street_record editable
         m = by_item.get(r['item'])
         entry = {'key': car['key'], 'index': car['index'], 'model': m['name'] if m else None,
                  'why': why, 'installed': [], 'canAdd': [], 'blocked': [], 'slots': {}}
@@ -1877,7 +1914,7 @@ def _car_mods(v, recs, cars=None):
     for r in v['vehicles']:
         car = cars.get(r['guid']) or {'key': None, 'index': None, 'why': 'layout'}
         m = by_item.get(r['item'])
-        why = None if car['why'] in (None, 'no_plate') else car['why']
+        why = None if car['why'] in (None, 'no_plate', 'street_record') else car['why']   # MY MODS: street_record editable
         st = {'key': car['key'], 'index': car['index'], 'model': m['hash'] if m else None, 'why': why, 'words': None,
               'slots': {}}
         out[r['guid']] = st
@@ -1939,6 +1976,74 @@ def _mod_changes(st, want):
     return words, remove, add, changes
 
 
+# MY MODS: PART SWAP (Workbench / Merge Parts). Arbitrary put/drop words and performance rows on a parked car.
+SWAP_MAX = 400
+SWAP_ROW_SLOTS = ('engine', 'brakediscs')
+
+
+def _swap_spec(raw):
+    if not isinstance(raw, dict) or set(raw) - {'put', 'drop', 'rows'}:
+        raise fl.FeatureError('bad_request')
+    put = raw.get('put') or []
+    drop = raw.get('drop') or []
+    rows = raw.get('rows') or []
+    if not isinstance(rows, list) or len(rows) > 4 or any(not isinstance(x, dict) or set(x) != {'item', 'slot'} or
+                                                          x['slot'] not in SWAP_ROW_SLOTS for x in rows):
+        raise fl.FeatureError('bad_request')
+    rows = [{'item': _hexid(x['item'], 'mod_unknown_part'), 'slot': x['slot']} for x in rows]
+    if any(not x['item'] or x['item'] in TRACKER_ITEMS for x in rows) or len({x['slot'] for x in rows}) != len(rows):
+        raise fl.FeatureError('mod_unknown_part')
+    if not isinstance(put, list) or not isinstance(drop, list) or not (put or drop or rows) or len(put) + len(drop) > SWAP_MAX:
+        raise fl.FeatureError('bad_request')
+    put = [_hexid(w, 'mod_unknown_part') for w in put]
+    drop = [_hexid(w, 'mod_unknown_part') for w in drop]
+    if any(not w for w in put + drop):
+        raise fl.FeatureError('mod_unknown_part')
+    if set(put) & (set(TRACKER_WORDS) | set(TRACKER_ITEMS) | set(OMITTED_PARTS)):
+        raise fl.FeatureError('mod_tracker')
+    return {'put': list(dict.fromkeys(put)), 'drop': list(dict.fromkeys(w for w in drop if w not in put)), 'rows': rows}
+
+
+def _swap_changes(st, sw):
+    """(new words, rows to take out) for a MY MODS PART SWAP on a car of state st (_car_mods)."""
+    words = list(st['words'])
+    slot_of = {}
+    for slot, ss in st['slots'].items():
+        for w in ss['words']:
+            slot_of[w] = slot
+    opts = {slot: set(d['options']) for slot, d in gmods.slots(st['model']).items()}
+    drop = set(sw['drop'])
+    put, taken = [], set()
+    for w in sw['put']:
+        slots = [slot for slot, o in opts.items() if w in o or gmods.LOOSE_SLOT.get(w) == slot]
+        if any(sl in taken for sl in slots):
+            continue
+        taken |= set(slots)
+        put.append(w)
+        for slot in slots:
+            drop |= {x for x in st['slots'].get(slot, {}).get('words', ()) if x != w}
+    sw = {**sw, 'put': put}
+    drop -= set(TRACKER_WORDS)
+    remove, gone_slots = [], set()
+    for w in drop:
+        sl = slot_of.get(w)
+        if sl and sl not in gone_slots:
+            ss = st['slots'][sl]
+            if any(k['list'] != 1 for k in ss['rows']):
+                raise fl.FeatureError('mod_slot_locked')
+            remove += ss['rows']
+            gone_slots.add(sl)
+    at = next((i for i, w in enumerate(words) if w in drop), None)
+    kept = [w for w in words if w not in drop]
+    if at is not None:
+        at = sum(1 for w in words[:at] if w not in drop)
+    new = [w for w in sw['put'] if w not in kept]
+    kept[at if at is not None else len(kept):at if at is not None else len(kept)] = new
+    if set(kept) & set(TRACKER_WORDS) - set(st['words']):
+        raise fl.FeatureError('verify_failed')
+    return kept, remove
+
+
 def _plan_mods(req, v, state):
     """The parked cars whose mods to change: [{guid, row, state, words, remove, add, changes}]. Each is named by record
     id: stale_item (no car has it), record_shared (two rows have it), read_only (a car whose mods the editor can't
@@ -1954,6 +2059,25 @@ def _plan_mods(req, v, state):
         st = state[r['guid']]
         if st['why'] is not None:
             raise fl.FeatureError('read_only')
+        if 'mmSwap' in e:                               # MY MODS: Workbench / Merge Parts
+            words, remove = _swap_changes(st, e['mmSwap'])
+            add = []
+            name = MODELS.get(st['model'], {}).get('name')
+            for x in e['mmSwap'].get('rows') or []:
+                if not name:
+                    raise fl.FeatureError('read_only')
+                sh = J('slotid_vmod_%s_base_%s' % (name, x['slot']))
+                old = [k for k in v['kids'].get(r['guid'], ()) if k['slot'] == sh]
+                if any(k['list'] != 1 or v['kids'].get(k['guid']) for k in old):
+                    raise fl.FeatureError('mod_slot_locked')
+                if [k['item'] for k in old] == [x['item']]:
+                    continue
+                remove += [k for k in old if k not in remove]
+                add.append((x['item'], sh))
+            if words != list(st['words']) or remove or add:
+                plan.append({'guid': r['guid'], 'row': r, 'state': st, 'words': words, 'remove': remove, 'add': add,
+                             'changes': [], 'want': {}, 'swap': set(), 'mmSwap': e['mmSwap']})
+            continue
         want = _check_mods(st['model'], e['set'])
         swap = _check_partswap(st['model'], e['swap']) if e.get('swap') else {}
         want.update(swap)
@@ -2050,6 +2174,14 @@ def _apply_mods(b, req):
         cont = v0['by_guid'][v0['by_guid'][r['parent_guid']]['parent_guid']]
         mh = p['state']['model']
         swapped = [sl for sl, _, _ in p['changes'] if sl in p['swap']]
+        if 'mmSwap' in p:                               # MY MODS: Workbench / Merge Parts
+            log.append({'what': 'garage', 'step': 'mods', 'model': fl.hexid(mh), 'key': p['state']['key'],
+                        'label': 'Merge parts (My Mods): %s (%s, spot %d)' % (
+                            model_label(mh), property_label(v0['by_guid'][cont['parent_guid']]['item']), SPOT_INDEX[r['slot']] + 1),
+                        'from': '%d parts out' % len(set(p['state']['words']) - set(p['words'])),
+                        'to': '%d parts in' % len(set(p['words']) - set(p['state']['words'])),
+                        'rows': {'added': len(p['add']), 'removed': len(p['remove'])}, 'experimental': True, 'tested': False})
+            continue
         log.append({'what': 'garage', 'step': 'mods', 'model': fl.hexid(mh), 'key': p['state']['key'],
                     'label': '%s (experimental): %s (%s, spot %d)' % (
                         'Mods and parts from other cars' if swapped else 'Mods', model_label(mh),
@@ -2665,7 +2797,7 @@ def _car_sirens(v, recs, cars=None):
     for r in v['vehicles']:
         car = cars.get(r['guid']) or {'key': None, 'index': None, 'why': 'layout'}
         m = by_item.get(r['item'])
-        why = None if car['why'] in (None, 'no_plate') else car['why']
+        why = None if car['why'] in (None, 'no_plate', 'street_record') else car['why']   # MY MODS: street_record editable
         st = {'key': car['key'], 'index': car['index'], 'model': m['hash'] if m else None, 'why': why, 'words': None,
               'bar': None, 'livery': None, 'lights': None, 'sound': None}
         out[r['guid']] = st
@@ -3013,7 +3145,7 @@ def _choice(choice):
     if set(choice) & UPGRADE_KEYS_TOP:
         raise fl.FeatureError('not_supported_yet')
     if set(choice) - {'add', 'properties', 'plates', 'upgrades', 'remove', 'replace', 'untag', 'untrack', 'tracker', 'experimental',
-                      'autosave', 'mods', 'partSwaps', 'sirens', 'owners', 'shared', 'moves', 'specs'}:
+                      'autosave', 'mods', 'partSwaps', 'myModSwaps', 'sirens', 'owners', 'shared', 'moves', 'specs', 'trunks'}:
         raise fl.FeatureError('bad_request')
     # untrack: the record ids of parked cars whose tracker to take out (REMOVE TRACKER, _plan_untrack)
     untrack_raw = choice.get('untrack')
@@ -3435,9 +3567,74 @@ def _choice(choice):
         moves.append({'kind': kind, 'val': val, 'to': (int(m.group(1), 16), bool(m.group(2)), int(m.group(3)))})
     if moves and not exp:
         raise fl.FeatureError('experimental_only')
+    # trunks: edit a vehicle's trunk storage size (0/2/4/6/10) and/or trunk slot items & stash bag contents
+    trunks_raw = choice.get('trunks')
+    trunks_raw = [] if trunks_raw is None else trunks_raw
+    if not isinstance(trunks_raw, list):
+        raise fl.FeatureError('bad_request')
+    trunks, trunk_seen = [], set()
+    for x in trunks_raw:
+        if not isinstance(x, dict) or 'guid' not in x or set(x) - {'guid', 'size', 'slots'}:
+            raise fl.FeatureError('bad_request')
+        raw_g = x['guid']
+        if isinstance(raw_g, str) and raw_g.startswith('guid:'):
+            raw_g = raw_g[5:]
+        if not isinstance(raw_g, str) or not re.fullmatch(r'[0-9a-fA-F]{16}', raw_g):
+            raise fl.FeatureError('bad_request')
+        vg = int(raw_g, 16)
+        if vg in trunk_seen:
+            raise fl.FeatureError('bad_request')
+        trunk_seen.add(vg)
+        tsize = x.get('size')
+        if tsize is not None and (not isinstance(tsize, int) or isinstance(tsize, bool) or tsize not in (0, 2, 4, 6, 10)):
+            raise fl.FeatureError('bad_request')
+        tslots = None
+        if 'slots' in x and x['slots'] is not None:
+            if not isinstance(x['slots'], list):
+                raise fl.FeatureError('bad_request')
+            tslots, used_idx = [], set()
+            for sl in x['slots']:
+                if not isinstance(sl, dict) or 'slotIndex' not in sl or 'item' not in sl:
+                    raise fl.FeatureError('bad_request')
+                idx = sl['slotIndex']
+                if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0 or idx >= len(TRUNK_SLOTS) or idx in used_idx:
+                    raise fl.FeatureError('bad_request')
+                used_idx.add(idx)
+                ih = _hexid(sl['item'], 'bad_request')
+                if not ih:
+                    raise fl.FeatureError('bad_request')
+                qty = sl.get('qty', 1)
+                if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > 999999:
+                    raise fl.FeatureError('bad_request')
+                contents = []
+                for c in (sl.get('contents') or ()):
+                    if not isinstance(c, dict) or 'item' not in c:
+                        raise fl.FeatureError('bad_request')
+                    ch = _hexid(c['item'], 'bad_request')
+                    cqty = c.get('qty', 1)
+                    if not ch or not isinstance(cqty, int) or isinstance(cqty, bool) or cqty < 1 or cqty > 999999:
+                        raise fl.FeatureError('bad_request')
+                    contents.append({'item': ch, 'qty': cqty})
+                tslots.append({'slotIndex': idx, 'item': ih, 'qty': qty, 'contents': contents})
+        if tsize is None and tslots is None:
+            continue
+        trunks.append({'guid': vg, 'size': tsize, 'slots': tslots})
+    # MY MODS: myModSwaps (Workbench / Merge Parts: put/drop/rows)
+    mmsw_raw = choice.get('myModSwaps')
+    mmsw_raw = [] if mmsw_raw is None else mmsw_raw
+    if not isinstance(mmsw_raw, list):
+        raise fl.FeatureError('bad_request')
+    mm_swaps = []
+    for x in mmsw_raw:
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'put', 'drop', 'rows'}:
+            raise fl.FeatureError('bad_request')
+        key = _hexid(x['key'], 'bad_request')
+        if not key or any(e['key'] == key for e in mm_swaps):
+            raise fl.FeatureError('bad_request')
+        mm_swaps.append({'key': key, 'mmSwap': _swap_spec({k: x[k] for k in ('put', 'drop', 'rows') if k in x})})
     return {'add': out, 'give': gives, 'ledger': ledger, 'experimental': exp, 'autosave': autosave, 'plates': edits,
             'upgrades': upgrades, 'remove': remove, 'replace': replace, 'untag': untag, 'untrack': untrack, 'tracker': tracker,
-            'mods': mods, 'sirens': sirens, 'owners': owners, 'moves': moves, 'specs': specs}
+            'mods': mods, 'myModSwaps': mm_swaps, 'sirens': sirens, 'owners': owners, 'moves': moves, 'specs': specs, 'trunks': trunks}
 
 
 def _variant_of(a, mh, police, exp):
@@ -5046,6 +5243,148 @@ def apply(b, choice):
     return out, log
 
 
+def _trunk_view(v, r):
+    """Read a vehicle's trunk row, capacity (0/2/4/6/10), slot items, and stash-bag contents."""
+    tr = next((k for k in v['kids'].get(r['guid'], ()) if k['slot'] == S_TRUNK), None)
+    if tr is None:
+        return {'size': 0, 'item': None, 'guid': None, 'slots': [], 'value': 0}
+    size = TRUNK_SIZE_BY_ITEM.get(tr['item'], 0)
+    slots, total_val = [], 0
+    for c in v['kids'].get(tr['guid'], ()):
+        chx = fl.hexid(c['item'])
+        bag = _TRUNK_BAG_BY_ID.get(chx)
+        comm_direct = _TRUNK_COMM_BY_ID.get(chx)
+        label = (bag['label'] if bag else comm_direct['label'] if comm_direct else None) or ('0x' + chx)
+        contents = []
+        for sub in v['kids'].get(c['guid'], ()):
+            shx = fl.hexid(sub['item'])
+            cm = _TRUNK_COMM_BY_ID.get(shx)
+            uval = cm['unitValue'] if cm else 0
+            total_val += uval * (sub['qty'] or 0)
+            contents.append({
+                'guid': '%016x' % (sub['guid'] & M64),
+                'item': shx,
+                'label': cm['label'] if cm else ('0x' + shx),
+                'unitValue': uval,
+                'qty': sub['qty'],
+                'slot': fl.hexid(sub['slot']),
+            })
+        slots.append({
+            'slotIndex': TRUNK_SLOT_INDEX.get(c['slot']),
+            'slot': fl.hexid(c['slot']),
+            'guid': '%016x' % (c['guid'] & M64),
+            'item': chx,
+            'label': label,
+            'qty': c['qty'],
+            'contents': contents,
+        })
+    slots.sort(key=lambda x: (99 if x['slotIndex'] is None else x['slotIndex']))
+    return {'size': size, 'item': fl.hexid(tr['item']), 'guid': '%016x' % (tr['guid'] & M64),
+            'slots': slots, 'value': total_val}
+
+
+def _apply_trunks(b, req):
+    """Apply trunk capacity and/or trunk slot + stash bag edits to SEC_INV."""
+    s = fl.Save(b)
+    t = s.text(SEC_INV)
+    v = _view(t)
+    log = []
+    changed = False
+    for edit in req['trunks']:
+        veh = next((r for r in v['vehicles'] if (r['guid'] & M64) == edit['guid']), None)
+        if veh is None:
+            continue
+        mh = next((m['hash'] for m in MODELS.values() if m['item'] == veh['item']), None)
+        vlabel = model_label(mh) if mh is not None else fl.hexid(veh['item'])
+        tr = next((k for k in v['kids'].get(veh['guid'], ()) if k['slot'] == S_TRUNK), None)
+        tsize = edit['size']
+        tslots = edit['slots']
+
+        # 1. Remove trunk completely if size == 0
+        if tsize == 0:
+            if tr is not None:
+                drop = _subtree(v, tr['guid'])
+                lay = _remove_layout(v, drop)
+                t = _remove_inventory(t, v, lay)
+                v = _view(t)
+                changed = True
+                log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'],
+                            'label': 'Trunk removed: %s' % vlabel})
+            continue
+
+        # 2. Add trunk row if missing and size > 0 (or slots requested)
+        if tr is None and (tsize in TRUNK_SIZES or tslots):
+            use_size = tsize if tsize in TRUNK_SIZES else 6
+            ctx = _context(s, v)
+            guids = _Guids(ctx['guids'], v['own_hi'])
+            tg = guids.block(1)[0]
+            new_row = _main_row(tg, veh['guid'], TRUNK_SIZES[use_size], S_TRUNK, qty=1, eq=False)
+            t, _, _, _, _ = _write_inventory(t, v, [new_row])
+            v = _view(t)
+            tr = v['by_guid'].get(tg)
+            changed = True
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'],
+                        'label': 'Trunk added (%d-slot): %s' % (use_size, vlabel)})
+
+        # 3. Resize existing trunk row in place if requested
+        if tr is not None and tsize in TRUNK_SIZES and tr['item'] != TRUNK_SIZES[tsize]:
+            old_item = tr['item']
+            new_item = TRUNK_SIZES[tsize]
+            a_invs, _ = fl.walk(t, fl.CODE, fl.key(SEC_INV), K_INVS)
+            inv0 = fl.elements(t, a_invs)[0][0]
+            mem = {k: (vs, ve) for k, vs, ve in fl.members(t, inv0)}
+            cols = {kk: a for kk, a, _z in fl.members(t, mem[money.K_MAIN][0])}
+            if tuple(cols) != MAIN_COLUMNS:
+                raise fl.FeatureError('garage_layout')
+            t = fl.typed_set(t, cols[I], tr['pos'], _tok(old_item & M32), _tok(new_item & M32))
+            v = _view(t)
+            tr = v['by_guid'].get(tr['guid'])
+            changed = True
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'],
+                        'label': 'Trunk resized (%d-slot): %s' % (tsize, vlabel)})
+
+        # 4. Replace trunk slot contents if slots was specified
+        if tr is not None and tslots is not None:
+            existing_kids = v['kids'].get(tr['guid'], ())
+            if existing_kids:
+                drop, seen = [], set()
+                for c in existing_kids:
+                    for node in _subtree(v, c['guid']):
+                        if node['guid'] not in seen:
+                            seen.add(node['guid'])
+                            drop.append(node)
+                lay = _remove_layout(v, drop)
+                t = _remove_inventory(t, v, lay)
+                v = _view(t)
+                tr = v['by_guid'].get(tr['guid'])
+                changed = True
+            if tslots:
+                ctx = _context(s, v)
+                needed = sum(1 + len(sl['contents']) for sl in tslots)
+                if len(v['items']) + needed > ITEM_BUDGET:
+                    raise fl.FeatureError('item_limit')
+                guids = _Guids(ctx['guids'], v['own_hi'])
+                block = guids.block(needed)
+                bi = 0
+                new_rows = []
+                for sl in tslots:
+                    sg = block[bi]; bi += 1
+                    new_rows.append(_main_row(sg, tr['guid'], sl['item'], TRUNK_SLOTS[sl['slotIndex']], qty=sl['qty'], eq=False))
+                    for c in sl['contents']:
+                        cg = block[bi]; bi += 1
+                        new_rows.append(_main_row(cg, sg, c['item'], S_STASH_CONTENT, qty=c['qty'], eq=False))
+                t, _, _, _, _ = _write_inventory(t, v, new_rows)
+                v = _view(t)
+                changed = True
+            log.append({'what': 'garage', 'step': 'trunk', 'guid': '%016x' % edit['guid'],
+                        'label': 'Trunk contents updated (%d items): %s' % (len(tslots), vlabel)})
+
+    if not changed:
+        return b, log
+    s.set_text(SEC_INV, t)
+    return s.build(), log
+
+
 def _apply(b, req):
     """apply() less the tracker removal, on the checked request."""
     log = []
@@ -5066,9 +5405,15 @@ def _apply(b, req):
     if req['mods']:                                     # the mods of parked cars (MODS; EXPERIMENTAL), in place
         b, mlog = _apply_mods(b, req)
         log += mlog
+    if req.get('myModSwaps'):                           # MY MODS: Workbench / Merge Parts
+        b, wlog = _apply_mods(b, {'mods': req['myModSwaps']})
+        log += wlog
     if req['sirens']:                                   # the roof light bar of parked police cars (EXPERIMENTAL)
         b, slog = _apply_sirens(b, req)
         log += slog
+    if req.get('trunks'):                               # trunk size & trunk storage contents
+        b, tlog = _apply_trunks(b, req)
+        log += tlog
     if not req['add'] and not req['give'] and not req['plates'] and not req['upgrades'] and not req['untag'] and not req['owners'] and not req['moves']:
         if specs_on:                                    # switch to police spec after mods/sirens/plates/upgrades
             b, plog = _apply_specs(b, dict(req, specs=specs_on))
@@ -5419,7 +5764,8 @@ def read(b):
                         'items': [{'id': k, 'label': UPGRADES[k]['label'], 'category': UPGRADES[k]['category'],
                                    'detail': UPGRADES[k]['detail']} for k in UPGRADE_ORDER],
                         'experimental': True, 'tested': True, 'why': UPGRADES_NOTE},
-           'trunks': {'supported': 'the model\'s own size only', 'why': 'No game-written row gives a model another trunk size.'},
+           'trunks': {'supported': '2, 4, 6, or 10 slots + stash bags / items (experimental)', 'why': 'Trunk size & slot contents editor.'},
+           'trunkCatalog': TRUNK_CATALOG,
            'plates': {'length': PLATE_LEN, 'half': PLATE_HALF, 'gap': PLATE_GAP, 'chars': PLATE_CHARS, 'donor': plate_text(DONOR_BYTES)},
            # the phone app's name words (vehiclenames.py), in the game's order: the app name of a shared car is picked here
            'appNames': [{'hash': fl.hexid(h), 'text': en, 'list': 'first' if label.startswith('VEH_NAME_') else 'last'}
@@ -5441,6 +5787,7 @@ def read(b):
                                  # and whether it is called with ScooterBrothers rather than driven out (oversized)
                                  'game': (mh, preset) in standout.GAME, 'note': standout.note(mh, preset),
                                  'oversized': (mh, preset) in gvar.OVERSIZED,
+                                 'mmParts': ''.join('%08x' % (w & 0xffffffff) for w in (recipe.get('parts') or ()) if isinstance(w, int)),
                                  # 1.55.0: an aircraft standout, added only called with ScooterBrothers (called); a
                                  # mission version's look (mission: the version's model hash for the 3D view, and
                                  # dropped: how many of its parts only another model has, left out)
@@ -5583,6 +5930,7 @@ def read(b):
                              # the phone app's name (NameOptions1/2, vehiclenames.py): the text and the two words
                              'appName': vn.text(r['cols'][V_B3], r['cols'][V_A5]),
                              'nameWords': [fl.hexid(r['cols'][V_B3] & M32), fl.hexid(r['cols'][V_A5] & M32)],
+                             'trunk': _trunk_view(v, r),
                              'shareable': share_why is None, 'shareWhy': share_why})
             if mh is not None:
                 mod_models.add(mh)
