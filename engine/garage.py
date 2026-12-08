@@ -1061,8 +1061,11 @@ UPGRADES = {
                 'detail': 'Nitrous oxide boost system',
                 'item': J('vehiclemod_nitrous_boost_basic'),
                 'word': J('nitrous_boost_basic')},
+    'bulletproof_windows': {'label': 'Bulletproof windows', 'slot': None, 'category': 'Armour',
+                            'detail': 'Bullet-resistant glass (0x4ab7754f)',
+                            'item': None, 'word': 0x4ab7754f},
 }
-UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous')
+UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous', 'bulletproof_windows')
 # Known GTA VI mod-shop slot suffixes (slotid_vmod_<model>_base_<slot>) surfaced read-only in the Customize panel
 # when a parked car already holds a child row for them in inventory 0. Excludes trunk, registration, and UPGRADES.
 INSTALLED_PART_SLOTS = (
@@ -1811,10 +1814,13 @@ def _upgrades(v, recs, cars):
         kids = kids_by.get(r['guid'], ())
         for uid in UPGRADE_ORDER:
             u = UPGRADES[uid]
-            slot_h = J('slotid_vmod_%s_base_%s' % (m['name'], u['slot']))
-            items = [c['item'] for c in kids if c['slot'] == slot_h]
-            has_item = u['item'] in items
-            other = any(it != u['item'] for it in items)
+            if u['slot'] is None or u['item'] is None:
+                slot_h, has_item, other = None, True, False
+            else:
+                slot_h = J('slotid_vmod_%s_base_%s' % (m['name'], u['slot']))
+                items = [c['item'] for c in kids if c['slot'] == slot_h]
+                has_item = u['item'] in items
+                other = any(it != u['item'] for it in items)
             has_word = u['word'] in wset
             entry['slots'][uid] = (slot_h, has_item, has_word)
             if other:
@@ -4190,7 +4196,7 @@ def _plan_upgrades(req, s, v):
             slot_h, has_item, has_word = up['slots'][uid]
             spec = UPGRADES[uid]
             add.append(uid)
-            if not has_item:
+            if not has_item and spec['item'] is not None:
                 rows_spec.append((spec['item'], slot_h))
             if not has_word:
                 words.append(spec['word'])

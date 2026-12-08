@@ -8534,8 +8534,8 @@
   // a class's name on the page: the catalogue's Sports reads Sports cars (Sports alone is a challenge category, translated so)
   const gaClass = c => c === 'Sports' ? 'Sports cars' : c;
   // the picks: cars to add (add), properties to give (give), plate and upgrade edits on parked cars by record id
-  const GA_UP_LABELS = {turbo: 'Turbo', transmission: 'Transmission', nitrous: 'Nitrous'};
-  const GA_UP_DETAIL = {turbo: 'Forced induction for stronger acceleration', transmission: 'Upgraded gearbox for quicker shifts', nitrous: 'Nitrous oxide boost system'};
+  const GA_UP_LABELS = {turbo: 'Turbo', transmission: 'Transmission', nitrous: 'Nitrous', bulletproof_windows: 'Bulletproof windows'};
+  const GA_UP_DETAIL = {turbo: 'Forced induction for stronger acceleration', transmission: 'Upgraded gearbox for quicker shifts', nitrous: 'Nitrous oxide boost system', bulletproof_windows: 'Bullet-resistant glass (0x4ab7754f)'};
   const gaDraft = file => { const d = draftOf(file), g = d.garage || (d.garage = {add: {}, give: {}, plates: {}, upgrades: {}, remove: {}, replace: {}, untag: {}, untrack: {}, moves: [], specs: {}, trunks: {}, exp: false, seq: 0}); g.plates ||= {}; g.upgrades ||= {}; g.remove ||= {}; g.replace ||= {}; g.untag ||= {}; g.untrack ||= {}; g.mods ||= {}; g.swaps ||= {}; g.myModSwaps ||= {}; g.sirens ||= {}; g.owners ||= {}; g.shared ||= {}; g.moves ||= []; g.trunks ||= {}; return g; };
   const gaUpCount = u => Object.values(u || {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
   // a roof light bar pick (garage.py LIGHTS AND SIREN): {bar: 8 hex digits, or null for none}; a character (OWNERS)
@@ -11981,20 +11981,80 @@
   }
   // one-click looks: a donor's parts by slot name and/or its lights-and-extras kits; presets add up (monster + police)
   const PM_PRESETS = [
+    {id: 'monster', name: 'Monster truck', what: 'The Marshall’s 2 m monster tyres, its rims and its tube frame', from: '49863e9c',
+      slots: {tyres: 'd651eac4', rims: '66a19d20', chassis: '6b8de77f'}},
     {id: 'police', name: 'Police car', what: 'The ’19 Buffalo’s light bar, lamps, siren and police livery', from: '36f2d2cf', kits: ['3']},
     {id: 'slicktop', name: 'Unmarked police', what: 'The ’19 Buffalo slicktop: hidden lights and siren, no roof bar', from: '36f2d2cf', kits: ['7']},
     {id: 'tow', name: 'Tow truck', what: 'The ’70 Reclaimer Tow’s tow rig and beacons', from: '6e7590fc', kits: ['0']},
+    {id: 'bigtow', name: 'Big tow truck', what: 'The ’80 Yankee wrecker’s big boom rig and beacons', from: 'b12314e0', kits: ['0']},
+    {id: 'bigrig', name: 'Big tow rig only', what: 'Just the ’80 Yankee’s boom rig (no beacons or extras)', from: 'b12314e0', slots: {truckbed: '1f527e9a'}},
+    {id: 'towrig', name: 'Tow rig only', what: 'Just the ’70 Reclaimer’s crane and hook (no beacons or extras)', from: 'b9ab1496', slots: {truckbed: 'f1717a7c'}},
+    {id: 'flatbed', name: 'Flatbed', what: 'The ’80 Yankee’s flatbed car carrier deck', from: 'b12314e0', slots: {truckbed: 'e5ad64b7'}},
     // MY MODS: unique parts, one per spot, so they stack: turret + bed + roof + engine blower + boat motors
     {id: 'mixer', name: 'Cement mixer', what: 'The Rubble’s spinning cement drum on the back', from: '9a5b1dcc', slots: {truckbed: '37a45766'}},
     {id: 'tanker', name: 'Fuel tanker', what: 'The fuel trailer’s whole tank on your car', from: 'cbb2be0e', slots: {truckbed: '53264451'}},
+    {id: 'cage', name: 'Animal cage', what: 'The MB2-10’s red livestock cage', from: '9c46d824', slots: {truckbed: '53abbd8c'}},
+    {id: 'tankgun', name: 'Tank turret', what: 'The Rhino Tank’s turret and cannon', from: '2ea68690', slots: {turret: 'c94ce5e2'}},
+    {id: 'apcgun', name: 'APC turret', what: 'The APC’s gun turret', from: '2189d250', slots: {turret: '07b616d2'}},
+    {id: 'roofgun', name: 'Roof machine gun', what: 'The ’92 Patriot’s mounted gun', from: 'd80f4a44', slots: {turret: '2534d3db'}},
+    {id: 'blower', name: 'Supercharger blower', what: 'The Dominator GT’s blower sticking out of the hood', from: 'e5b3aca1', slots: {induction: '9de8cd0d'}},
+    {id: 'sprayer', name: 'Crop sprayer arms', what: 'The Sprayer’s spray booms', from: '3a23b2a1', slots: {utility: 'e4a4174f'}},
+    {id: 'boatmotor', name: 'Boat motors', what: 'The Nepa boat’s twin outboard motors on the back', from: '8c308d16', slots: {be7e6e4d: 'dd3faff3'}},
+    {id: 'digger', name: 'Digger arm', what: 'The excavator’s whole arm: boom, stick, hydraulics and bucket', from: '0bee388d',
+      slots: {'00c20479': 'd61ea0d0', '086fab61': '1ce35323', '5dcf79c3': '10e86795', b99a4692: 'd703c236', d57f5359: '6a2fda4e', '70e9b2a7': '7e76b29d'}},
+    {id: 'claw', name: 'Digger claw', what: 'The excavator’s demolition claw', from: '0bee388d', slots: {'795a553b': '027535c4'}},
+    {id: 'ambulance', name: 'Ambulance box', what: 'The Ambulance’s whole patient box on the back', from: '45d56ada', slots: {f6d94904: '70635e91'}},
+    {id: 'ladder', name: 'Ladder', what: 'The Dibnah’s ladder', from: '50f2d941', slots: {'4d2e23ea': 'bf10ef92'}},
     {id: 'rollcage', name: 'Roll cage', what: 'The V-STR’s roll cage', from: '56cdee7d', slots: {'75705483': '495f5ea8'}},
+    {id: 'sleeper', name: 'Truck sleeper cab', what: 'The Packer semi truck’s sleeper cab and roof fairing', from: '21eee87d', slots: {a8c0c98e: '717a9633', '3f347673': 'f67c59fd'}},
+    {id: 'heligun', name: 'Helicopter guns', what: 'The Buzzard attack helicopter’s weapon mount', from: '2f03547b', slots: {'9a9019bc': 'de2dfb5f'}},
+    {id: 'valkyrie', name: 'Gunship side guns', what: 'The Valkyrie’s side gun mounts and nose pod', from: 'a09e15fd', slots: {ae14c0c5: 'f41b5611', c057654a: '34cd5778', e91087d1: 'cfea8d6f'}},
+    {id: 'rotor', name: 'Helicopter rotor', what: 'The Police Maverick’s main rotor (looks only: the car won’t fly)', from: '1517d4d9', slots: {'59635323': '15cf470a'}},
+    {id: 'biplane', name: 'Biplane wings', what: 'The Duster crop duster’s upper and lower wings', from: '39d6779e', slots: {wings: 'bf0ab356', '707a6c65': 'd7e425d8'}},
+    {id: 'seaplane', name: 'Seaplane wings', what: 'The Mallard’s wings', from: '8c0b8052', slots: {wings: 'a8723cb1'}},
+    {id: 'loader', name: 'Loader crane', what: 'The D7700 truck’s loader crane arm', from: '02e19879', slots: {'6c83dbdb': 'fae7ebc4'}},
+    {id: 'blimp', name: 'Blimp', what: 'The 015A airship’s whole balloon body (replaces this car’s own bodyshell part, if it has one)', from: '8e6971d3', slots: {bodyshell: 'a917f92a'}},
+    {id: 'speedboat', name: 'Speedboat hull', what: 'A whole speedboat body on your car (replaces this car’s own bodyshell part, if it has one)', from: '8332a49a', slots: {bodyshell: '1da0baa5'}},
+    {id: 'flatdeck', name: 'Flatdeck mast', what: 'The Hulls Flatdeck’s mast and lamp rigging (its swappable top part, not the hull)', from: '0273c534', slots: {bodyshell: '97afa641'}},
+    {id: 'ridgway', name: 'Ridgway top part', what: 'The Hauners Ridgway’s swappable top part (not the hull: look in 3D)', from: '45990315', slots: {bodyshell: '6403b828'}},
+    {id: 'cretacean', name: 'Cretacean mast and rigging', what: 'The Rugger Cretacean’s mast, crane and rigging (its swappable top part, not the hull)', from: '68874308', slots: {bodyshell: 'a5d38850'}},
     {id: 'clarion', name: 'Clarion top part', what: 'The Clarion’s swappable top part (not the hull: look in 3D)', from: '69f61675', slots: {bodyshell: 'a3fa6600'}},
     {id: 'mast', name: 'Sailboat mast', what: 'The Marquis sailboat’s mast and rigging (replaces this car’s own bodyshell part, if it has one)', from: 'c1ce1183', slots: {bodyshell: 'ef005f65'}},
     {id: 'airboat', name: 'Airboat fan', what: 'The Airgator’s giant propeller and its cage (takes the engine slot: may drop this car’s engine upgrade)', from: '32e37f93', slots: {engine: '3dc66907', '707a6c65': '58959bc6'}},
+    {id: 'quadmotor', name: '4 boat motors', what: 'The Rhode’s four outboard motors', from: 'f219af13', slots: {be7e6e4d: 'f341bb48'}},
+    {id: 'bimini', name: 'Boat sun roof', what: 'The Tao boat’s bimini top', from: 'bdfea41a', slots: {roof: '24c7af2e'}},
     // MY MODS 12-07 round 3: rarer parts (look in 3D first; untested in game)
+    {id: 'jetwings', name: 'Plane wings (300-H)', what: 'The 300-H plane’s wings', from: '05071b2d', slots: {wings: '455ffabd'}},
+    {id: 'rocketpods', name: 'Buzzard rocket pods', what: 'The Buzzard’s other weapon mount', from: '2f03547b', slots: {'9a9019bc': '0f8dde1e'}},
+    {id: 'apcmount', name: 'APC weapon mount', what: 'The APC’s extra weapon mount (not the turret)', from: '2189d250', slots: {'9a9019bc': '7d49571e'}},
+    {id: 'freightcar', name: 'Freight car parts', what: 'A train freight car’s frame part', from: '0afd22a6', slots: {utility: 'ba6e64ff'}},
+    {id: 'woodie', name: 'Wood side trim', what: 'The ’85 Woodland’s wooden side panels', from: 'dcbe2e3f', slots: {'075ae741': '7e2e3540'}},
+    {id: 'curbfeelers', name: 'Curb feelers', what: 'The lowriders’ curb feeler wires', from: 'd7278283', slots: {curbfeelers: '339ce2ba'}},
+    {id: 'wreckbus', name: 'Wrecked bus windows', what: 'The smashed windows of the story’s wrecked bus', from: 'd7855a4d', slots: {windows: '043e0492'}},
     {id: 'swamproof', name: 'Swamp buggy roof', what: 'The swamp buggy’s roof', from: '12516aec', slots: {roof: '78bf93ce'}},
     // MY MODS 12-07 round 4: emergency and work vehicles (look in 3D first; untested in game)
+    {id: 'watercannon', name: 'Brigade roof turret', what: 'The Brigade’s roof turret (2.5 m long; it is the only water-cannon-like part in the game data, it won’t spray)', from: '5a9ec131', slots: {turret: '4dabe7f6'}},
+    {id: 'towhitch', name: 'Tow hitch hook (small)', what: 'The ’70 Reclaimer’s rear tow hitch: a bar with a small hook, about 1 m wide (the tow truck’s big hook is one piece with its crane)', from: 'b9ab1496', slots: {towing: 'f58d3e0d'}},
+    {id: 'towhitch2', name: 'Tow hitch hook (heavy)', what: 'The ’70 Reclaimer’s heavier rear tow hitch', from: 'b9ab1496', slots: {towing: 'b84bc38b'}},
+    {id: 'gardaturret', name: 'Coast guard turret', what: 'The Garda patrol boat’s turret', from: 'f0e46aee', slots: {turret: 'f412faf2'}},
+    {id: 'tacosign', name: 'Taco van roof sign', what: 'The Taco Van’s roof sign', from: '744ca80d', slots: {'707a6c65': '665fa12f'}},
+    {id: 'dumpbed', name: 'Dump truck bed', what: 'The Rubble’s tipper bed', from: '9a5b1dcc', slots: {truckbed: '9eddb44c'}},
+    {id: 'boxbed', name: 'Box truck body', what: 'The Mule’s cargo box', from: '35ed670b', slots: {truckbed: 'a79ac7f1'}},
+    {id: 'iotabed', name: 'Iota truck bed', what: 'The Iota truck’s biggest bed', from: '2954a08a', slots: {truckbed: '4db30a2e'}},
+    {id: 'fueltanks', name: 'Semi truck fuel tanks', what: 'The Hauler’s side fuel tanks', from: '5a82f9ae', slots: {fuel_tank: '080ab86b'}},
+    {id: 'pushbar', name: 'Fire truck push bar', what: 'The ’80 Yankee’s front push bar', from: 'b12314e0', slots: {'428c78d4': 'c5b4142f'}},
+    {id: 'ambulights', name: 'Ambulance light strips', what: 'The ambulance’s light strip and outside sirens', from: 'd09e6bcd', slots: {f1ea1f74: 'f673d53c', sirens_ext: '857478c1'}},
+    {id: 'spraytank', name: 'Crop sprayer tank', what: 'The Sprayer’s other utility part', from: '3a23b2a1', slots: {utility: '88cfc6aa'}},
+    {id: 'armoredbadge', name: 'Armored truck badges', what: 'The ’99 Stockade cash truck’s badges', from: '6827cf72', slots: {badges: '9ecdd611'}},
     // MY MODS 12-07 round 5: parts that carry their own moving joints, like the cement drum that spins (untested in game)
+    {id: 'radar', name: 'Radar mast', what: 'The Torlan’s roof radar frame (its model has its own radar joint)', from: 'aa8e730d', slots: {roof_attachments: '68d54499'}},
+    {id: 'geardoors', name: 'Plane landing gear doors', what: 'The 020 plane’s landing gear doors (they have their own hinge joints)', from: '3f119114', slots: {doors_rear: 'dd08d593'}},
+    {id: 'ridgwayturret', name: 'Ridgway boat turret', what: 'The Ridgway gunboat’s turret (the game has a weapon called tank_ridgway; won’t fire on a car)', from: '45990315', slots: {turret: '341de5d4'}},
+    {id: 'insane', name: 'INSANE (all at once)', what: 'Tank turret + cement mixer + blower + sprayer arms + boat motors', from: '2ea68690', combo: ['tankgun', 'mixer', 'blower', 'sprayer', 'boatmotor']},
+    {id: 'supereng', name: 'Supercar engine', what: 'The engine upgrade the Thrax, Zorrusso, Tempesta and other supercars use, swapped in for this car’s own (test: faster or ignored?)', from: '3e3d1f59',
+      perf: {rows: [{item: 'e76c57be', slot: 'engine'}], put: ['05f7b77f']}},
+    {id: 'sportbrakes', name: 'Sport brakes', what: 'The sport brake discs supercars use (vehiclemod_brakedisc_sport_002)', from: '3e3d1f59',
+      perf: {rows: [{item: '4b8259f1', slot: 'brakediscs'}], put: []}},
   ];
   const pmPresetOn = (set, p) => { if (p.perf) return !!set[`perf:${p.id}`]; if (p.combo) return p.combo.every(id => { const q = PM_PRESETS.find(x => x.id === id); return q && pmPresetOn(set, q); }); const d = pmGarage()[p.from]; if (!d) return false;
     const inv = Object.fromEntries(Object.entries(d.slotNames || {}).map(([h, n]) => [n, h]));

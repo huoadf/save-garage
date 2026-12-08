@@ -103,6 +103,14 @@ PHONE, PHONE_SLOT = J('phone_mod_container'), J('slotid_phone_mods')
 ITEM_LIMIT, ITEM_MAX = money.ITEM_LIMIT, money.ITEM_MAX
 
 ITEMS = {int(e['id'], 16): e for e in itemcatalog.ITEMS}
+_FORCED_WARDROBE = (
+    {'id': 'c98f25b5', 'k': 'clothing', 'l': 4, 'c': 'J', 's': '7b3af719', 'cat': 'tops', 'tg': ['edited'], 't': 'Bondage suit (costume)', 'n': 'garment_costumebondage_mr1_000_000'},
+    {'id': '7164f04c', 'k': 'clothing', 'l': 4, 'c': 'J', 's': '31ef8d0c', 'cat': 'hats', 'tg': ['edited'], 't': 'Gimp hood (black)', 'n': 'garment_masksnovelty_mr1_044_001'},
+    {'id': '45ea9958', 'k': 'clothing', 'l': 4, 'c': 'J', 's': '31ef8d0c', 'cat': 'hats', 'tg': ['edited'], 't': 'Gimp hood (charcoal)', 'n': 'garment_masksnovelty_mr1_044_002'},
+    {'id': '98c44f30', 'k': 'clothing', 'l': 4, 'c': 'J', 's': '31ef8d0c', 'cat': 'hats', 'tg': ['edited'], 't': 'Ball gag (costume)', 'n': 'garment_masksnovelty_mr1_067_001'},
+)
+for _fe in _FORCED_WARDROBE:
+    ITEMS.setdefault(int(_fe['id'], 16), _fe)
 GUNS = {int(w, 16): g for w, g in itemcatalog.GUNS.items()}
 PART_KINDS = ('attachment', 'camo', 'finish')
 PHONE_KINDS = ('phone_case', 'phone_tint', 'phone_wallpaper', 'phone_ringtone')
@@ -139,6 +147,10 @@ FAMILIES_PAGE = garmentfamilies.for_page()
 SHOWN_ITEMS = [dict(e, **({'wb': npcgarments.WORN_BY[e['id']]} if e['id'] in npcgarments.WORN_BY else {}),
                     **({'wm': npcgarments.SAME_MODEL[e['id']]} if e['id'] in npcgarments.SAME_MODEL else {}))
                if e['id'] in npcgarments.WORN_BY or e['id'] in npcgarments.SAME_MODEL else e for e in SHOWN_ITEMS]
+_shown_ids = {e['id'] for e in SHOWN_ITEMS}
+for _fe in _FORCED_WARDROBE:
+    if _fe['id'] not in _shown_ids:
+        SHOWN_ITEMS.append(_fe)
 
 # 1.53.1, pieces of other characters' clothes the Outfit editor offers to try on, for the page only (added by hand):
 # id -> who may try it, the picker's category ('full': Full outfits), and extra words its search finds it by. None is a
