@@ -10,6 +10,7 @@ import zlib
 
 from money import joaat
 import garagelooks
+import garagemods
 import garagevariants
 from standoutdata import RECIPES
 
@@ -83,10 +84,60 @@ def tracker_slot(model):
     return joaat(f'slotid_vmod_{model}_base_tracker')
 
 
+def _build_guffy_tempesta():
+    mh = 0x1044926f
+    preset = joaat('custom_tempesta_guffy_hitnrun')
+    base = garagevariants.STANDOUTS[(mh, 340078807)]  # Raul's Tempesta (Forged Dry Carbon trim, Sizing 20)
+    sl_map = garagemods.slots(mh)
+    want = {
+        'livery': 0x72d88201,          # Güffy Grit
+        'rims': 0x4857bd68,            # Forgbilt Domed Turbofan Rims (rim_race_041)
+        'spoiler': 0xf76e9f00,         # Aggressive Top Mounted Wing
+        'splitter': 0x815cad49,        # Splitter w/ Bolted Winglets
+        'skirt_splitter': 0xffa68fd9,  # Skirts w/ Bolted Winglets
+        'diffuser': 0x1c362147,        # Performance Diffuser
+        'boost': 0x587b20f4,           # Nitrous Boost
+        'transmission': 0x20d4dd0a,    # Transmission Upgrade Level 3
+    }
+    drop = {0xb95297dd, 0x0d191472}    # Raul's Sport Roof Lights + livery
+    for sl in want:
+        if sl in sl_map:
+            drop.update(sl_map[sl]['options'])
+            drop.update(sl_map[sl]['stock'])
+        if sl in garagemods.LOOSE:
+            drop.update(garagemods.words(garagemods.LOOSE[sl]))
+    parts = tuple(w for w in base['parts'] if w not in drop) + tuple(want.values())
+    drop_slots = {joaat(f'slotid_vmod_tempesta_base_{sl}') for sl in (*want.keys(), 'lights_roof')}
+    children = [c for c in base['children'] if c[1] not in drop_slots]
+    for sl, w in want.items():
+        it = garagemods.ITEM.get(w, 0)
+        if it:
+            children.append((it, joaat(f'slotid_vmod_tempesta_base_{sl}'), False))
+    rec = {
+        'name': "Güffy Tempesta (Hit 'n' Run)",
+        'source': "Custom Hit 'n' Run VC clone (Güffy Grit + Forgbilt Domed Turbofan Rims)",
+        'spec': base['spec'],
+        'item': base['item'],
+        'saved_preset': 0,
+        'parts': parts,
+        'children': tuple(children),
+        'checksum': 0,
+    }
+    rec['checksum'] = checksum(mh, preset, rec)
+    return (mh, preset), rec
+
+
 def checksum(model, preset, recipe):
     # Bind the component words and child rows to the identity checked by the generator.
     values = (model, preset, recipe['spec'], recipe['item'], recipe['saved_preset'], recipe['parts'], recipe['children'])
     return zlib.crc32(json.dumps(values, separators=(',', ':')).encode('ascii'))
+
+
+_GUFFY_K, _GUFFY_REC = _build_guffy_tempesta()
+CUSTOM = {_GUFFY_K: _GUFFY_REC}
+RECIPES = {**RECIPES, **CUSTOM}
+ALL = {**RECIPES, **CONFIG_LOOKS, **GAME, **CALLED, **MISSION}
+BY_PRESET = {preset: (model, preset) for model, preset in ALL}
 
 
 def picture(model, preset):

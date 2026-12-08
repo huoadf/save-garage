@@ -8923,7 +8923,12 @@ GROUP = {wd: g for g, x in GROUPS.items() for wd in words(x)}
 
 
 def slots(mh):
-    """{suffix: {"options": (word, ...), "stock": (word, ...), "nullable": bool}} of a model, in SLOTS order; {} for
-    a model without mod slots."""
+    """{suffix: {"options": (word, ...), "stock": (word, ...), "nullable": bool}} of a model, in SLOTS order;
+    always includes the boost slot (Nitrous / KERS) for any non-zero model hash so boost can be forced onto any car."""
+    if not mh:
+        return {}
     m = MODS.get(mh) or {}
-    return {s: {"options": words(m[s][0]), "stock": words(m[s][1]), "nullable": m[s][2]} for s, _ in SLOTS if s in m}
+    out = {s: {"options": words(m[s][0]), "stock": words(m[s][1]), "nullable": m[s][2]} for s, _ in SLOTS if s in m}
+    if 'boost' not in out:
+        out['boost'] = {"options": words('|boost'), "stock": (), "nullable": True}
+    return out

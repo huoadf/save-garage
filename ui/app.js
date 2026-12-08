@@ -9403,9 +9403,12 @@
     ).join('');
     const quickPresets = [
       ['cocaine_99', 'Cocaine ×99', '$118.8k'],
-      ['cocaine_999', 'Cocaine ×999', 'exp.'],
       ['meth_99', 'Crystal ×99', '$82.2k'],
-      ['acid_99', 'Acid ×99', ''],
+      ['weed_99', 'Weed ×99', ''],
+      ['lean_99', 'Lean ×99', ''],
+      ['marked_t5_99', 'Marked Bills T5 ×99', ''],
+      ['marked_t4_99', 'Marked Bills T4 ×99', ''],
+      ['marked_t3_99', 'Marked Bills T3 ×99', ''],
       ['jewelry_99', 'Jewelry ×99', '$20.8k'],
     ];
 
@@ -9422,8 +9425,7 @@
             <div class="gtr-comm-l"><span class="gtr-comm-name">${esc(clbl)}</span><span class="gtr-comm-sub">${esc(sub)}</span></div>
             <div class="gtr-comm-r">
               <button type="button" class="gtr-qbtn" data-act="ga-tr-setqty" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-qty="99" title="Set to 99">99</button>
-              <button type="button" class="gtr-qbtn" data-act="ga-tr-setqty" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-qty="999" title="Set to 999 (experimental)">999</button>
-              <input class="gtr-qty" type="number" min="1" max="999999" value="${c.qty || 1}" data-ga-tr-cqty="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" aria-label="Quantity">
+              <input class="gtr-qty" type="number" min="1" max="99" value="${c.qty || 1}" data-ga-tr-cqty="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" aria-label="Quantity">
               <button type="button" class="gtr-qbtn" data-act="ga-tr-rmc" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" title="Remove commodity">×</button>
             </div>
           </div>`;
@@ -9440,7 +9442,7 @@
           ${rows ? `<div class="gtr-comms">${rows}</div>` : `<p class="note" style="margin:0">No child commodities${sl.qty > 1 ? ` · Qty ${nf.format(sl.qty)}` : ''}.</p>`}
           <div class="gtr-addc">
             <select id="tr-addc-${esc(sel.guid)}-${i}" aria-label="Add commodity">${commOpts}</select>
-            <input class="gtr-qty" type="number" id="tr-addcq-${esc(sel.guid)}-${i}" min="1" max="999999" value="99" aria-label="Add quantity">
+            <input class="gtr-qty" type="number" id="tr-addcq-${esc(sel.guid)}-${i}" min="1" max="99" value="99" aria-label="Add quantity">
             <button type="button" class="btn small" data-act="ga-tr-addc" data-guid="${esc(sel.guid)}" data-slot="${i}">+ Add</button>
           </div>
         </div>`);
@@ -9457,7 +9459,7 @@
             <summary>Experimental: put raw item hash</summary>
             <div class="gtr-raw-row">
               <input type="text" id="tr-raw-${esc(sel.guid)}-${i}" placeholder="8-hex item ID" maxlength="10">
-              <input class="gtr-qty" type="number" id="tr-rawq-${esc(sel.guid)}-${i}" min="1" max="999999" value="1">
+              <input class="gtr-qty" type="number" id="tr-rawq-${esc(sel.guid)}-${i}" min="1" max="99" value="1">
               <button type="button" class="btn small quiet" data-act="ga-tr-raw" data-guid="${esc(sel.guid)}" data-slot="${i}">Put</button>
             </div>
           </details>
@@ -9491,7 +9493,7 @@
         <div class="gtr-toolbar">
           <div class="gtr-acts">
             ${st.size > 0 ? `<button type="button" class="btn small primary" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="cocaine_99">Fill all with Cocaine ×99</button>
-              <button type="button" class="btn small" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="cocaine_999">Fill Cocaine ×999 (exp.)</button>
+              <button type="button" class="btn small" data-act="ga-tr-testall" data-guid="${esc(sel.guid)}">Fill 1 of each (all 10)</button>
               <button type="button" class="btn small quiet" data-act="ga-tr-clear" data-guid="${esc(sel.guid)}">Clear all</button>` : ''}
           </div>
           ${st.dirty ? `<button type="button" class="btn small quiet" data-act="ga-tr-reset" data-guid="${esc(sel.guid)}">Reset vehicle</button>` : ''}
@@ -9533,6 +9535,24 @@
       tr.slots = Array.from({length: n}, (_, i) => ({slotIndex: i, item: pre.item, qty: pre.qty || 1, contents: structuredClone(pre.contents || [])}));
       gaTidy(s.file); gaTrunkRender(); return;
     }
+    if (a === 'ga-tr-testall') {
+      const tr = gaTrunkEnsure(s.file, v);
+      const specs = [
+        ['0f8b3aa4', 'faef2a6a'], // Marked Bills T5
+        ['0f8b3aa4', '4d394efd'], // Marked Bills T4
+        ['0f8b3aa4', '0e75d177'], // Marked Bills T3
+        ['970d49ae', '20b875fc'], // Marked Bills T2
+        ['8c703474', '38aa25df'], // Marked Bills T1
+        ['8c703474', 'e60d02f5'], // Cocaine
+        ['8c703474', '446b2ffd'], // Crystal (Meth)
+        ['8c703474', 'befb879f'], // Weed
+        ['8c703474', '2344ad8c'], // Lean
+        ['970d49ae', 'f0c21b48'], // Jewelry High-tier
+      ];
+      tr.size = 10;
+      tr.slots = specs.map(([bag, item], i) => ({slotIndex: i, item: bag, qty: 1, contents: [{item, qty: 99}]}));
+      gaTidy(s.file); gaTrunkRender(); return;
+    }
     if (a === 'ga-tr-qpre') {
       const pre = (G.trunkCatalog?.presets || []).find(p => p.id === b.dataset.preset);
       if (!pre) return;
@@ -9542,14 +9562,14 @@
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-setqty') {
-      const ci = Number(b.dataset.ci), qty = Math.max(1, Math.min(999999, parseInt(b.dataset.qty || '99', 10) || 99));
+      const ci = Number(b.dataset.ci), qty = Math.max(1, Math.min(99, parseInt(b.dataset.qty || '99', 10) || 99));
       const tr = gaTrunkEnsure(s.file, v), sl = tr.slots.find(x => x.slotIndex === slot);
       if (sl?.contents?.[ci]) sl.contents[ci].qty = qty;
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-raw') {
       const rawIn = ($(`#tr-raw-${guid}-${slot}`)?.value || '').trim().toLowerCase().replace(/^0x/, '');
-      const rawQ = Math.max(1, Math.min(999999, parseInt($(`#tr-rawq-${guid}-${slot}`)?.value || '1', 10) || 1));
+      const rawQ = Math.max(1, Math.min(99, parseInt($(`#tr-rawq-${guid}-${slot}`)?.value || '1', 10) || 1));
       if (!/^[0-9a-f]{8}$/.test(rawIn)) { toast('Enter an 8-character hex item hash (e.g. 8c703474)', 'warn'); return; }
       const tr = gaTrunkEnsure(s.file, v);
       tr.slots = tr.slots.filter(x => x.slotIndex !== slot);
@@ -9563,7 +9583,7 @@
     }
     if (a === 'ga-tr-addc') {
       const cid = $(`#tr-addc-${guid}-${slot}`)?.value;
-      const cqty = Math.max(1, Math.min(999999, parseInt($(`#tr-addcq-${guid}-${slot}`)?.value || '99', 10) || 1));
+      const cqty = Math.max(1, Math.min(99, parseInt($(`#tr-addcq-${guid}-${slot}`)?.value || '99', 10) || 1));
       if (!cid) return;
       const tr = gaTrunkEnsure(s.file, v), sl = tr.slots.find(x => x.slotIndex === slot);
       if (!sl) return;
@@ -9596,7 +9616,7 @@
       const v = (G.vehicles || []).find(x => x.guid === d.gaTrCqty);
       if (!v) return;
       const slot = Number(d.slot), ci = Number(d.ci);
-      const qty = Math.max(1, Math.min(999999, parseInt(el.value, 10) || 1));
+      const qty = Math.max(1, Math.min(99, parseInt(el.value, 10) || 1));
       const tr = gaTrunkEnsure(s.file, v), sl = tr.slots.find(x => x.slotIndex === slot);
       if (sl?.contents?.[ci]) sl.contents[ci].qty = qty;
       gaTidy(s.file); gaTrunkRender(); return;
@@ -13151,39 +13171,47 @@
   }
   // the review list's lines for the garage picks (in English, as the review keeps the game's names)
   function gaReview(file) {
-    const G = S.garage[file], g = gaDraft(file), adds = Object.values(g.add), gives = Object.keys(g.give), ups = gaUpCount(g.upgrades);
-    const rems = Object.values(g.remove || {}), reps = Object.values(g.replace || {});
-    const tracker = g.tracker ? [{label: 'Tracker removal (before Randy’s Mamba mission)', value: 'locked', newValue: 'unlocked'}] : [];
-    if (!G || G.failed || G.problem) return [...tracker, Object.keys(g.untag || {}).length && {label: 'Red tags cleared', value: '', newValue: Object.keys(g.untag).length}, Object.keys(g.untrack || {}).length && {label: 'Trackers removed', value: '', newValue: Object.keys(g.untrack).length}, adds.length && {label: 'Vehicles added', value: '', newValue: adds.length}, Object.keys(g.shared || {}).length && {label: 'Shared cars added', value: '', newValue: Object.keys(g.shared).length}, gives.length && {label: 'Properties given', value: '', newValue: gives.length}, ups && {label: 'Vehicle upgrades', value: '', newValue: ups}, rems.length && {label: 'Vehicles removed', value: '', newValue: rems.length}, reps.length && {label: 'Vehicles replaced', value: '', newValue: reps.length}].filter(Boolean);
+    const G = S.garage[file], g = gaDraft(file), adds = Object.entries(g.add), gives = Object.keys(g.give), ups = gaUpCount(g.upgrades);
+    const rems = Object.entries(g.remove || {}), reps = Object.entries(g.replace || {});
+    const tracker = g.tracker ? [{label: 'Tracker removal (before Randy’s Mamba mission)', value: 'locked', newValue: 'unlocked', undo: () => { g.tracker = false; gaTidy(file); }}] : [];
+    if (!G || G.failed || G.problem) return [...tracker,
+      Object.keys(g.untag || {}).length && {label: 'Red tags cleared', value: '', newValue: Object.keys(g.untag).length, undo: () => { g.untag = {}; gaTidy(file); }},
+      Object.keys(g.untrack || {}).length && {label: 'Trackers removed', value: '', newValue: Object.keys(g.untrack).length, undo: () => { g.untrack = {}; gaTidy(file); }},
+      adds.length && {label: 'Vehicles added', value: '', newValue: adds.length, undo: () => { g.add = {}; gaTidy(file); }},
+      Object.keys(g.shared || {}).length && {label: 'Shared cars added', value: '', newValue: Object.keys(g.shared).length, undo: () => { g.shared = {}; gaTidy(file); }},
+      gives.length && {label: 'Properties given', value: '', newValue: gives.length, undo: () => { g.give = {}; gaTidy(file); }},
+      ups && {label: 'Vehicle upgrades', value: '', newValue: ups, undo: () => { g.upgrades = {}; gaTidy(file); }},
+      rems.length && {label: 'Vehicles removed', value: '', newValue: rems.length, undo: () => { g.remove = {}; gaTidy(file); }},
+      reps.length && {label: 'Vehicles replaced', value: '', newValue: reps.length, undo: () => { g.replace = {}; gaTidy(file); }}].filter(Boolean);
     const X = gaIndex(G), name = id => X.byId.get(id)?.label || id, prop = id => gaPropName(X.props.get(id)) || id;
     const plate = a => a.record === 'donor' ? `, plate ${a.plate || gaStandout(X, a)?.plate || GA_DONOR}` : '';
     const carAt = spot => gaCarAt(file, spot).label;
-    return [...adds.map(a => {
-      if (a.edition) { const e = (G.editionCars || []).find(x => x.model === a.model); return {label: `Edition car added: ${e?.label || name(a.model)} (${e?.edition || ''})`, value: '', newValue: (a.record === 'donor' ? 'delivered' : 'waiting for delivery') + plate(a)}; }
+    return [...adds.map(([ak, a]) => {
+      if (a.edition) { const e = (G.editionCars || []).find(x => x.model === a.model); return {label: `Edition car added: ${e?.label || name(a.model)} (${e?.edition || ''})`, value: '', newValue: (a.record === 'donor' ? 'delivered' : 'waiting for delivery') + plate(a), undo: () => { delete g.add[ak]; gaTidy(file); }}; }
       const [pid, x, y] = (a.spot || '').split(':');
       const pv = a.police && a.variant ? gaVariant(X.byId.get(a.model), a.variant) : null;
-      return {label: `Vehicle added: ${gaStandout(X, a)?.name || name(a.model)}${pv ? ` (${pv.label}, police look)` : a.police ? ' (police look)' : ''}${a.policeSpec ? ' (police spec)' : ''}${a.spot ? ` (${prop(pid)}${x === 'ambient' ? ', parking' : ''}, spot ${Number(y ?? x) + 1})` : ''}${a.siren && 'bar' in a.siren ? `, roof light bar ${(G.sirens?.options || []).find(o => o.hash === a.siren.bar)?.name || 'none'}` : ''}${a.owner ? `, registered to ${gaOwnerLabel(a.owner)}` : ''}${a.slotModel ? `, called with ScooterBrothers as ${name(a.slotModel)}${a.armed ? ', armed' : ''} (experimental)` : ''}`, value: '', newValue: (a.spot ? 'added' : 'first free spot') + plate(a)};
-    }), ...rems.map(r => ({label: `Vehicle removed: ${r.label || r.ident}`, value: r.from || 'parked', newValue: 'removed'})),
-    ...reps.map(r => ({label: `Vehicle replaced: ${carAt(r.spot)}`, value: carAt(r.spot), newValue: `${name(r.model)}${r.police && r.variant ? ` (${gaVariant(X.byId.get(r.model), r.variant)?.label || r.variant}, police look)` : r.police ? ' (police look)' : ''}`})),
-    ...Object.values(g.shared || {}).map(x => {                       // shared cars (vehicleshare.py)
+      return {label: `Vehicle added: ${gaStandout(X, a)?.name || name(a.model)}${pv ? ` (${pv.label}, police look)` : a.police ? ' (police look)' : ''}${a.policeSpec ? ' (police spec)' : ''}${a.spot ? ` (${prop(pid)}${x === 'ambient' ? ', parking' : ''}, spot ${Number(y ?? x) + 1})` : ''}${a.siren && 'bar' in a.siren ? `, roof light bar ${(G.sirens?.options || []).find(o => o.hash === a.siren.bar)?.name || 'none'}` : ''}${a.owner ? `, registered to ${gaOwnerLabel(a.owner)}` : ''}${a.slotModel ? `, called with ScooterBrothers as ${name(a.slotModel)}${a.armed ? ', armed' : ''} (experimental)` : ''}`, value: '', newValue: (a.spot ? 'added' : 'first free spot') + plate(a), undo: () => { delete g.add[ak]; gaTidy(file); }};
+    }), ...rems.map(([rk, r]) => ({label: `Vehicle removed: ${r.label || r.ident}`, value: r.from || 'parked', newValue: 'removed', undo: () => { delete g.remove[rk]; gaTidy(file); }})),
+    ...reps.map(([rk, r]) => ({label: `Vehicle replaced: ${carAt(r.spot)}`, value: carAt(r.spot), newValue: `${name(r.model)}${r.police && r.variant ? ` (${gaVariant(X.byId.get(r.model), r.variant)?.label || r.variant}, police look)` : r.police ? ' (police look)' : ''}`, undo: () => { delete g.replace[rk]; gaTidy(file); }})),
+    ...Object.entries(g.shared || {}).map(([sk, x]) => {                       // shared cars (vehicleshare.py)
       const [pid, a2, b2] = (x.spot || '').split(':');
       const where = x.spot ? ` (${prop(pid)}${a2 === 'ambient' ? ', parking' : ''}, spot ${Number(b2 ?? a2) + 1})` : ` in place of ${x.replaceLabel || carAt(x.replace)}`;
-      return {label: `Shared car added: ${x.label}${where}`, value: x.replace ? carAt(x.replace) : '', newValue: [x.plate || '', x.appName || ''].filter(Boolean).join(', ') || 'added'};
+      return {label: `Shared car added: ${x.label}${where}`, value: x.replace ? carAt(x.replace) : '', newValue: [x.plate || '', x.appName || ''].filter(Boolean).join(', ') || 'added', undo: () => { delete g.shared[sk]; gaTidy(file); }};
     }),
-    ...gives.map(pid => ({label: `Property given: ${prop(pid)}`, value: '', newValue: 'owned'})),
-    ...Object.values(g.plates || {}).map(p => { const v = (G.vehicles || []).find(x => x.key === p.key); return {label: `Plate: ${v ? name(v.model) : p.key}`, value: p.from, newValue: p.to}; }),
-    ...Object.entries(g.upgrades || {}).filter(([, a]) => a?.length).map(([k, a]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Upgrades: ${v ? name(v.model) : k}`, value: '', newValue: a.map(id => GA_UP_LABELS[id] || id).join(', ')}; }),
-    ...Object.entries(g.sirens || {}).filter(([, sp]) => sp && 'bar' in sp).map(([k, sp]) => { const v = (G.vehicles || []).find(x => x.key === k), bar = h => h ? ((G.sirens?.options || []).find(o => o.hash === h)?.name || h) : 'none'; return {label: `Roof light bar: ${v ? name(v.model) : k}`, value: bar(v?.siren?.bar), newValue: bar(sp.bar)}; }),
-    ...Object.entries(g.mods || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Visual mods: ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`}; }),
-    ...Object.entries(g.swaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Parts from other cars (experimental): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`}; }),
-    ...Object.entries(g.myModSwaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Merge parts (My Mods): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} change${Object.keys(m).length === 1 ? '' : 's'}`}; }),
-    ...Object.entries(g.owners || {}).map(([k, ow]) => { const v = (G.vehicles || []).find(x => x.key === k || gaLooseId(x) === k); return {label: `Registered to: ${v ? name(v.model) : k}`, value: gaOwnerLabel(v?.owner), newValue: gaOwnerLabel(ow)}; }),
+    ...gives.map(pid => ({label: `Property given: ${prop(pid)}`, value: '', newValue: 'owned', undo: () => { delete g.give[pid]; gaTidy(file); }})),
+    ...Object.entries(g.plates || {}).map(([pk, p]) => { const v = (G.vehicles || []).find(x => x.key === p.key); return {label: `Plate: ${v ? name(v.model) : p.key}`, value: p.from, newValue: p.to, undo: () => { delete g.plates[pk]; gaTidy(file); }}; }),
+    ...Object.entries(g.upgrades || {}).filter(([, a]) => a?.length).map(([k, a]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Upgrades: ${v ? name(v.model) : k}`, value: '', newValue: a.map(id => GA_UP_LABELS[id] || id).join(', '), undo: () => { delete g.upgrades[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.sirens || {}).filter(([, sp]) => sp && 'bar' in sp).map(([k, sp]) => { const v = (G.vehicles || []).find(x => x.key === k), bar = h => h ? ((G.sirens?.options || []).find(o => o.hash === h)?.name || h) : 'none'; return {label: `Roof light bar: ${v ? name(v.model) : k}`, value: bar(v?.siren?.bar), newValue: bar(sp.bar), undo: () => { delete g.sirens[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.mods || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Visual mods: ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`, undo: () => { delete g.mods[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.swaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Parts from other cars (experimental): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`, undo: () => { delete g.swaps[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.myModSwaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Merge parts (My Mods): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} change${Object.keys(m).length === 1 ? '' : 's'}`, undo: () => { delete g.myModSwaps[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.owners || {}).map(([k, ow]) => { const v = (G.vehicles || []).find(x => x.key === k || gaLooseId(x) === k); return {label: `Registered to: ${v ? name(v.model) : k}`, value: gaOwnerLabel(v?.owner), newValue: gaOwnerLabel(ow), undo: () => { delete g.owners[k]; gaTidy(file); }}; }),
     ...[...gaMoveSim(file).final].map(([from, to]) => { const v = (G.vehicles || []).find(x => x.spotId === from);
-      return {label: `Vehicle moved (experimental): ${v ? name(v.model) : from}`, value: gaSpotWords(file, from), newValue: gaSpotWords(file, to)}; }),
-    ...Object.keys(g.untag || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Red tag: ${v ? name(v.model) : k}`, value: 'tagged', newValue: 'cleared'}; }),
-    ...Object.keys(g.untrack || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Tracker: ${v ? name(v.model) : k}`, value: v?.trackerKind === 'integrated' ? 'standard' : v?.trackerKind || 'advanced', newValue: 'removed'}; }),
-    ...Object.entries(g.specs || {}).map(([k, on]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Police spec: ${v ? name(v.model) : k}`, value: v?.policeSpec ? 'police spec' : 'normal spec', newValue: on ? 'police spec' : 'normal spec'}; }),
-    ...Object.values(g.trunks || {}).map(tr => { const v = (G.vehicles || []).find(x => x.guid === tr.guid); return {label: `Trunk: ${v ? v.label : tr.guid}`, value: `${v?.trunk?.size || 0}-slot (${v?.trunk?.slots?.length || 0} items)`, newValue: `${tr.size ?? v?.trunk?.size ?? 0}-slot (${(tr.slots || []).length} items)`}; }), ...tracker];
+      return {label: `Vehicle moved (experimental): ${v ? name(v.model) : from}`, value: gaSpotWords(file, from), newValue: gaSpotWords(file, to), undo: () => { g.moves = (g.moves || []).filter(m => m.from !== from && m.to !== to); gaTidy(file); }}; }),
+    ...Object.keys(g.untag || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Red tag: ${v ? name(v.model) : k}`, value: 'tagged', newValue: 'cleared', undo: () => { delete g.untag[k]; gaTidy(file); }}; }),
+    ...Object.keys(g.untrack || {}).map(k => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Tracker: ${v ? name(v.model) : k}`, value: v?.trackerKind === 'integrated' ? 'standard' : v?.trackerKind || 'advanced', newValue: 'removed', undo: () => { delete g.untrack[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.specs || {}).map(([k, on]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Police spec: ${v ? name(v.model) : k}`, value: v?.policeSpec ? 'police spec' : 'normal spec', newValue: on ? 'police spec' : 'normal spec', undo: () => { delete g.specs[k]; gaTidy(file); }}; }),
+    ...Object.entries(g.trunks || {}).map(([tk, tr]) => { const v = (G.vehicles || []).find(x => x.guid === tr.guid); return {label: `Trunk: ${v ? v.label : tr.guid}`, value: `${v?.trunk?.size || 0}-slot (${v?.trunk?.slots?.length || 0} items)`, newValue: `${tr.size ?? v?.trunk?.size ?? 0}-slot (${(tr.slots || []).length} items)`, undo: () => { delete g.trunks[tk]; gaTidy(file); }}; }), ...tracker];
   }
 
   // what a value in All stats or Save data stands for: a game name (left as it is), or one of Save Garage's own words,
@@ -17431,24 +17459,30 @@
     // a consumable as the engine's log names it, "Adrenaline (Lucia)", from what it carries to the most (once the Ammo tab has read it)
     const consList = Object.entries(d.consumables || {}).flatMap(([k, ids]) => (Array.isArray(ids) ? ids : []).map(id => {
       const x = S.detail[s.file]?.consumables?.characters?.find(c => c.key === k)?.consumables?.find(y => y.id === id);
-      return {label: `${x?.label || id} (${whoName(k)})`, value: x ? x.value : '', newValue: x ? x.max : 'max'};
+      return {label: `${x?.label || id} (${whoName(k)})`, value: x ? x.value : '', newValue: x ? x.max : 'max',
+        undo: () => { d.consumables[k] = (d.consumables[k] || []).filter(y => y !== id); if (!d.consumables[k].length) delete d.consumables[k]; }};
     }));
     const mammoList = Object.entries(d.missingAmmo || {}).flatMap(([k, ids]) => (Array.isArray(ids) ? ids : []).map(id => {
       const x = S.detail[s.file]?.missingAmmo?.characters?.find(c => c.key === k)?.missing?.find(y => y.id === id);
-      return {label: `${x?.label || 'Ammo'} (${whoName(k)})`, value: 0, newValue: x ? x.full : 'full'};
+      return {label: `${x?.label || 'Ammo'} (${whoName(k)})`, value: 0, newValue: x ? x.full : 'full',
+        undo: () => { d.missingAmmo[k] = (d.missingAmmo[k] || []).filter(y => y !== id); if (!d.missingAmmo[k].length) delete d.missingAmmo[k]; }};
     }));
     const outfitList = ['lucia', 'jason'].flatMap(k => {             // added outfits, and slots cleared (not the ones a replace refills)
       const w = ofWho(d.outfits?.[k]), nm = k === 'lucia' ? 'Lucia' : 'Jason';
       const replaced = new Set(Object.values(w.place));
       const cleared = w.clear.filter(sl => !replaced.has(sl)).length;
-      return [w.add.length ? {label: `Saved outfits added (${nm})`, value: '', newValue: w.add.length} : null,
-              cleared ? {label: `Saved outfit slots cleared (${nm})`, value: '', newValue: cleared} : null].filter(Boolean);
+      return [w.add.length ? {label: `Saved outfits added (${nm})`, value: '', newValue: w.add.length, undo: () => { if (d.outfits?.[k]) { d.outfits[k].add = []; d.outfits[k].place = {}; } }} : null,
+              cleared ? {label: `Saved outfit slots cleared (${nm})`, value: '', newValue: cleared, undo: () => { if (d.outfits?.[k]) d.outfits[k].clear = []; }} : null].filter(Boolean);
     });
     const eqList = ['lucia', 'jason'].flatMap(k => ['equip', 'unequip'].flatMap(m => (d.equip?.[k]?.[m] || []).map(h =>
-      ({label: `${m === 'equip' ? 'Equip' : 'Unequip'} 0x${h.toUpperCase()} (${k === 'lucia' ? 'Lucia' : 'Jason'})`, value: m === 'equip' ? 'off' : 'worn', newValue: m === 'equip' ? 'worn' : 'off'}))));
+      ({label: `${m === 'equip' ? 'Equip' : 'Unequip'} 0x${h.toUpperCase()} (${k === 'lucia' ? 'Lucia' : 'Jason'})`, value: m === 'equip' ? 'off' : 'worn', newValue: m === 'equip' ? 'worn' : 'off',
+        undo: () => { d.equip[k][m] = (d.equip[k][m] || []).filter(x => x !== h); }}))));
     const oeList = ['lucia', 'jason'].flatMap(k => Object.entries(d.outfitEditor?.[k]?.slots || {}).map(([sl, t]) =>
-      ({label: `Outfit slot ${sl} ${t ? 'set' : 'emptied'} (${k === 'lucia' ? 'Lucia' : 'Jason'})`, value: '', newValue: t ? t.kits.length + ' garments' : 'empty'})));
-    const list = [...Object.values(d.money), ...Object.values(d.ammo), ...mammoList, ...gunList, ...consList, ...itemList, ...outfitList, ...eqList, ...oeList, ...(gaCount(d.garage) ? gaReview(s.file) : []), ...Object.values(d.stats), ...worldList, ...Object.values(d.raw || {}), ...compList];
+      ({label: `Outfit slot ${sl} ${t ? 'set' : 'emptied'} (${k === 'lucia' ? 'Lucia' : 'Jason'})`, value: '', newValue: t ? t.kits.length + ' garments' : 'empty',
+        undo: () => { delete d.outfitEditor[k].slots[sl]; }})));
+    const bucketList = (obj) => Object.entries(obj || {}).map(([k, v]) => ({...v, undo: () => { delete obj[k]; }}));
+    const list = [...bucketList(d.money), ...bucketList(d.ammo), ...mammoList, ...gunList, ...consList, ...itemList, ...outfitList, ...eqList, ...oeList, ...(gaCount(d.garage) ? gaReview(s.file) : []), ...bucketList(d.stats), ...worldList, ...bucketList(d.raw), ...compList];
+    S._reviewUndo = list.map(c => c.undo || null);
     // a PS5 save opened on its own goes straight to the PS5 from the bar (pull request #87); an encrypted one (a jailbroken
     // PS5's, encrypted again on the Edit step) and one from another platform (its destinations there) keep the Edit step
     const direct = !xboxUI() && st.localEdit && !st.encrypted && !otherPlatform(st.platform?.source);
@@ -17469,7 +17503,7 @@
       : `<div class="sum"><span id="pending-title">Edits saved</span>${slotLine(s)}<small>${n === 1 ? '1 change.' : `${n} changes.`} ${xboxUI() ? 'Edit another save, or send them back to Xbox.' : 'Edit another save, or send them back to the PS5.'}</small></div>
          <div class="row"><button class="btn quiet" data-act="review" aria-expanded="${S.reviewOpen}">${S.reviewOpen ? 'Hide list' : 'Review'}</button>${copyButton(st)}${saveAllButton(st, busy)}
            <button class="btn primary" data-act="go" data-view="send">${ic('send', 1)}Go to send back</button></div>`;
-    const review = S.reviewOpen ? `<ul class="review">${list.map(c => `<li><span>${esc(c.label || 'Change')}</span><span>${esc(fmtChange(c.value))} to ${esc(fmtChange(c.newValue))}</span></li>`).join('')}</ul>` : '';
+    const review = S.reviewOpen ? `<ul class="review">${list.map((c, i) => `<li><span>${esc(c.label || 'Change')}</span><span class="rev-r"><span>${esc(fmtChange(c.value))} to ${esc(fmtChange(c.newValue))}</span>${isDirty && c.undo ? `<button type="button" class="rev-x" data-act="review-rm" data-idx="${i}" title="Remove this edit" aria-label="Remove this edit">&times;</button>` : ''}</span></li>`).join('')}</ul>` : '';
     const job = st.job || {};
     const gate = S.localError;     // a refusal before any job ran (the Outfit editor's check, the request, something unexpected)
     const jobLine = gate || S.saving ? ''
@@ -18587,6 +18621,11 @@
       if (S.catalog?.failed) S.catalog = null; if (S.garments?.failed) { S.garments = null; GMX = null; } S.outfitArt = null; S.mainKey = ''; renderMain(); return; }
     if (a === 'more') { S.find.limit += 300; $('#allrows').innerHTML = allRows(slotOf(S.slot)); return; }
     if (a === 'review') { S.reviewOpen = !S.reviewOpen; renderPending(); return; }
+    if (a === 'review-rm') {
+      const fn = S._reviewUndo?.[Number(b.dataset.idx)];
+      if (fn) { fn(); S.localError = null; S.saveAsk = null; S.mainKey = ''; renderMain(); renderPending(); }
+      return;
+    }
     if (a === 'discard') {
       const s = slotOf(S.slot);
       delete S.drafts[s.file]; delete S.stuntSel[s.file]; delete S.stuntKeys[s.file]; seedDraft(s); S.localError = null; S.saveAsk = null; S.mainKey = ''; renderMain(); renderPending(); return;

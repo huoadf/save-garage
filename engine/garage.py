@@ -930,19 +930,33 @@ TRUNK_BAGS = (
 TRUNK_COMMODITIES = (
     {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1200, 'bag': '8c703474'},
     {'id': '446b2ffd', 'label': 'Crystal (Meth)', 'unitValue': 830, 'bag': '8c703474'},
-    {'id': '1447376b', 'label': 'Acid', 'unitValue': 0, 'bag': '8c703474'},
-    {'id': 'f0c21b48', 'label': 'Jewelry (High-tier)', 'unitValue': 210, 'bag': '970d49ae'},
-    {'id': '961ede90', 'label': 'Jewelry (Low-tier)', 'unitValue': 90, 'bag': '970d49ae'},
+    {'id': 'befb879f', 'label': 'Weed', 'unitValue': 0, 'bag': '8c703474'},
+    {'id': '2344ad8c', 'label': 'Lean', 'unitValue': 0, 'bag': '8c703474'},
+    {'id': '1447376b', 'label': 'Acid (player inv.)', 'unitValue': 0, 'bag': '8c703474'},
+    {'id': 'faef2a6a', 'label': 'Marked Bills T5', 'unitValue': 0, 'bag': '0f8b3aa4'},
+    {'id': '4d394efd', 'label': 'Marked Bills T4', 'unitValue': 0, 'bag': '0f8b3aa4'},
+    {'id': '0e75d177', 'label': 'Marked Bills T3', 'unitValue': 0, 'bag': '0f8b3aa4'},
+    {'id': '20b875fc', 'label': 'Marked Bills T2', 'unitValue': 0, 'bag': '970d49ae'},
+    {'id': '38aa25df', 'label': 'Marked Bills T1', 'unitValue': 0, 'bag': '8c703474'},
+    {'id': 'f0c21b48', 'label': 'Jewelry High', 'unitValue': 210, 'bag': '970d49ae'},
+    {'id': '961ede90', 'label': 'Jewelry Low', 'unitValue': 90, 'bag': '970d49ae'},
 )
+TRUNK_QTY_MAX = 99
 TRUNK_PRESETS = (
     {'id': 'cocaine_99', 'label': 'Cocaine Bag (×99 — $118,800)', 'item': '8c703474', 'qty': 1,
      'contents': [{'item': 'e60d02f5', 'qty': 99}]},
-    {'id': 'cocaine_999', 'label': 'Cocaine Bag (×999 — $1,198,800, exp.)', 'item': '8c703474', 'qty': 1,
-     'contents': [{'item': 'e60d02f5', 'qty': 999}]},
     {'id': 'meth_99', 'label': 'Crystal / Meth Bag (×99 — $82,170)', 'item': '8c703474', 'qty': 1,
      'contents': [{'item': '446b2ffd', 'qty': 99}]},
-    {'id': 'acid_99', 'label': 'Acid Bag (×99)', 'item': '8c703474', 'qty': 1,
-     'contents': [{'item': '1447376b', 'qty': 99}]},
+    {'id': 'weed_99', 'label': 'Weed Bag (×99)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': 'befb879f', 'qty': 99}]},
+    {'id': 'lean_99', 'label': 'Lean Bag (×99)', 'item': '8c703474', 'qty': 1,
+     'contents': [{'item': '2344ad8c', 'qty': 99}]},
+    {'id': 'marked_t5_99', 'label': 'Marked Bills T5 Bag (×99)', 'item': '0f8b3aa4', 'qty': 1,
+     'contents': [{'item': 'faef2a6a', 'qty': 99}]},
+    {'id': 'marked_t4_99', 'label': 'Marked Bills T4 Bag (×99)', 'item': '0f8b3aa4', 'qty': 1,
+     'contents': [{'item': '4d394efd', 'qty': 99}]},
+    {'id': 'marked_t3_99', 'label': 'Marked Bills T3 Bag (×99)', 'item': '0f8b3aa4', 'qty': 1,
+     'contents': [{'item': '0e75d177', 'qty': 99}]},
     {'id': 'jewelry_99', 'label': 'Jewelry Bag (×99 High-tier — $20,790)', 'item': '970d49ae', 'qty': 1,
      'contents': [{'item': 'f0c21b48', 'qty': 99}]},
 )
@@ -1061,6 +1075,10 @@ UPGRADES = {
                 'detail': 'Nitrous oxide boost system',
                 'item': J('vehiclemod_nitrous_boost_basic'),
                 'word': J('nitrous_boost_basic')},
+    'kers': {'label': 'KERS boost', 'slot': 'boost', 'category': 'Performance',
+             'detail': 'Kinetic energy recovery boost system (0x1b6f6504)',
+             'item': 0xc9a48bc7,
+             'word': 0x1b6f6504},
     'bulletproof_windows': {'label': 'Bulletproof windows', 'slot': None, 'category': 'Armour',
                             'detail': 'Bullet-resistant glass (0x4ab7754f)',
                             'item': None, 'word': 0x4ab7754f},
@@ -1071,7 +1089,7 @@ UPGRADES = {
                    'detail': 'Drag slick tyres (tyre_drag_001 / 0x168c3d09)',
                    'item': None, 'word': 0x168c3d09},
 }
-UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous', 'bulletproof_windows', 'drift_tyres', 'drag_tyres')
+UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous', 'kers', 'bulletproof_windows', 'drift_tyres', 'drag_tyres')
 # Known GTA VI mod-shop slot suffixes (slotid_vmod_<model>_base_<slot>) surfaced read-only in the Customize panel
 # when a parked car already holds a child row for them in inventory 0. Excludes trunk, registration, and UPGRADES.
 INSTALLED_PART_SLOTS = (
@@ -3618,7 +3636,7 @@ def _choice(choice):
                 if not ih:
                     raise fl.FeatureError('bad_request')
                 qty = sl.get('qty', 1)
-                if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > 999999:
+                if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1 or qty > TRUNK_QTY_MAX:
                     raise fl.FeatureError('bad_request')
                 contents = []
                 for c in (sl.get('contents') or ()):
@@ -3626,7 +3644,7 @@ def _choice(choice):
                         raise fl.FeatureError('bad_request')
                     ch = _hexid(c['item'], 'bad_request')
                     cqty = c.get('qty', 1)
-                    if not ch or not isinstance(cqty, int) or isinstance(cqty, bool) or cqty < 1 or cqty > 999999:
+                    if not ch or not isinstance(cqty, int) or isinstance(cqty, bool) or cqty < 1 or cqty > TRUNK_QTY_MAX:
                         raise fl.FeatureError('bad_request')
                     contents.append({'item': ch, 'qty': cqty})
                 tslots.append({'slotIndex': idx, 'item': ih, 'qty': qty, 'contents': contents})
