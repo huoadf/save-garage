@@ -1127,6 +1127,8 @@ AIRCRAFT = frozenset(mh for mh, m in MODELS.items()
 CALLABLE = frozenset(mh for mh, m in MODELS.items()
                      if (mh in AIRCRAFT or (m['tag'] == 'garage_unseen' and m['class'] == 'Military'))
                      and mh not in HELD_BACK and mh not in EDITIONS)
+# Any vehicle (cars, boats, trucks, trailers, trains, aircraft, military, etc.) can be spoofed into a SLOT_CARS slot
+SPOOFABLE = frozenset(mh for mh, m in MODELS.items() if mh not in HELD_BACK and mh not in EDITIONS)
 SLOT_CARS = frozenset(mh for mh, m in MODELS.items()
                       if m['tag'] == 'garage_seen' and m['class'] != 'Bikes' and m['item'] and mh not in HELD_BACK
                       and mh not in EDITIONS)
@@ -3447,7 +3449,7 @@ def _choice(choice):
             # a standout only when it is an aircraft standout (STANDOUT VEHICLES CALLED WITH SCOOTERBROTHERS, 1.55.0)
             if 'standout' in a and standout.recipe(mh, _hexid(a['standout'], 'bad_request')) is None:
                 raise fl.FeatureError('unknown_standout')
-            if slot_mh not in SLOT_CARS or mh not in CALLABLE or edition or police or variant is not None \
+            if slot_mh not in SLOT_CARS or mh not in SPOOFABLE or edition or police or variant is not None \
                     or ('standout' in a and not standout.called(mh, _hexid(a['standout'], 'bad_request'))):
                 raise fl.FeatureError('bad_slot_model')
             pick.update(record='donor', slot_model=slot_mh)
@@ -6012,7 +6014,7 @@ def read(b):
                     'editionCar': EDITIONS[mh]['edition'] if mh in EDITIONS else None,
                     # AIRCRAFT CALLED WITH SCOOTERBROTHERS: an aircraft or other CALLABLE model that can take a road car's
                     # slot (it has a record), and a road car that can lend its slot ("slotModel")
-                    'callable': mh in CALLABLE and d is not None, 'slotCar': mh in SLOT_CARS,
+                    'callable': mh in SPOOFABLE and d is not None, 'slotCar': mh in SLOT_CARS,
                     # ARMED BUILDS: the configuration "armed": true writes on a call, with its weapon-mount parts
                     'armed': {'config': garm.ARMED[mh]['configNumber'],
                               'weapons': [fl.hexid(w) for w in garm.ARMED[mh]['weapons']]}
