@@ -1064,8 +1064,14 @@ UPGRADES = {
     'bulletproof_windows': {'label': 'Bulletproof windows', 'slot': None, 'category': 'Armour',
                             'detail': 'Bullet-resistant glass (0x4ab7754f)',
                             'item': None, 'word': 0x4ab7754f},
+    'drift_tyres': {'label': 'Drift tyres', 'slot': None, 'category': 'Handling',
+                    'detail': 'Drifter Elegy drift tyres (tyre_drift_001 / 0xd3688fd7)',
+                    'item': None, 'word': 0xd3688fd7},
+    'drag_tyres': {'label': 'Drag tyres', 'slot': None, 'category': 'Handling',
+                   'detail': 'Drag slick tyres (tyre_drag_001 / 0x168c3d09)',
+                   'item': None, 'word': 0x168c3d09},
 }
-UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous', 'bulletproof_windows')
+UPGRADE_ORDER = ('turbo', 'transmission', 'nitrous', 'bulletproof_windows', 'drift_tyres', 'drag_tyres')
 # Known GTA VI mod-shop slot suffixes (slotid_vmod_<model>_base_<slot>) surfaced read-only in the Customize panel
 # when a parked car already holds a child row for them in inventory 0. Excludes trunk, registration, and UPGRADES.
 INSTALLED_PART_SLOTS = (
