@@ -10143,9 +10143,6 @@
       ['meth_99', 'Crystal ×99', '$82.2k'],
       ['weed_99', 'Weed ×99', ''],
       ['lean_99', 'Lean ×99', ''],
-      ['marked_t5_99', 'Marked Bills T5 ×99', ''],
-      ['marked_t4_99', 'Marked Bills T4 ×99', ''],
-      ['marked_t3_99', 'Marked Bills T3 ×99', ''],
       ['jewelry_99', 'Jewelry ×99', '$20.8k'],
     ];
 
@@ -10249,7 +10246,6 @@
             ${st.size > 0 ? `<button type="button" class="btn small primary" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="cocaine_99">Fill all with Cocaine ×99</button>
               <label class="gtr-val-wrap" title="Target dollar value per bag ($1,600/unit Cocaine)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="1600" step="1600" value="1600000" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
               <button type="button" class="btn small" data-act="ga-tr-fillval" data-guid="${esc(sel.guid)}">Fill all to $</button>
-              <button type="button" class="btn small" data-act="ga-tr-testall" data-guid="${esc(sel.guid)}">Fill 1 of each (all 10)</button>
               <button type="button" class="btn small quiet" data-act="ga-tr-clear" data-guid="${esc(sel.guid)}">Clear all</button>` : ''}
           </div>
           ${st.dirty ? `<button type="button" class="btn small quiet" data-act="ga-tr-reset" data-guid="${esc(sel.guid)}">Reset vehicle</button>` : ''}
@@ -10297,24 +10293,6 @@
       const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
       tr.size = n;
       tr.slots = Array.from({length: n}, (_, i) => ({slotIndex: i, item: '8c703474', qty: 1, contents: [{item: 'e60d02f5', qty}]}));
-      gaTidy(s.file); gaTrunkRender(); return;
-    }
-    if (a === 'ga-tr-testall') {
-      const tr = gaTrunkEnsure(s.file, v);
-      const specs = [
-        ['0f8b3aa4', 'faef2a6a'], // Marked Bills T5
-        ['0f8b3aa4', '4d394efd'], // Marked Bills T4
-        ['0f8b3aa4', '0e75d177'], // Marked Bills T3
-        ['970d49ae', '20b875fc'], // Marked Bills T2
-        ['8c703474', '38aa25df'], // Marked Bills T1
-        ['8c703474', 'e60d02f5'], // Cocaine
-        ['8c703474', '446b2ffd'], // Crystal (Meth)
-        ['8c703474', 'befb879f'], // Weed
-        ['8c703474', '2344ad8c'], // Lean
-        ['970d49ae', 'f0c21b48'], // Jewelry High-tier
-      ];
-      tr.size = 10;
-      tr.slots = specs.map(([bag, item], i) => ({slotIndex: i, item: bag, qty: 1, contents: [{item, qty: 99}]}));
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-qpre') {
