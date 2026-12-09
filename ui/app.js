@@ -10089,6 +10089,7 @@
     const G = S.garage[s.file], X = gaIndex(G), cat = G.trunkCatalog || {sizes: [0, 2, 4, 6, 10], bags: [], commodities: [], presets: []};
     const bagById = new Map((cat.bags || []).map(b => [b.id, b]));
     const commById = new Map((cat.commodities || []).map(c => [c.id, c]));
+    const itemById = new Map((cat.items || []).map(x => [x.id, x]));
     const vehs = [...(G.vehicles || [])].sort((a, b) => {
       const ta = gaTrunkState(s.file, a), tb = gaTrunkState(s.file, b);
       if (ta.dirty !== tb.dirty) return ta.dirty ? -1 : 1;
@@ -10099,10 +10100,7 @@
     if (!vehs.length) return '<div class="gtr-empty-box">No vehicles found in this save.</div>';
     if (!S.ga.trunkGuid || !vehs.some(v => v.guid === S.ga.trunkGuid)) S.ga.trunkGuid = vehs[0].guid;
     const sel = vehs.find(v => v.guid === S.ga.trunkGuid) || vehs[0];
-    const picOf = v => {
-      const m = X.byId.get(v.model), art = gaArt(m);
-      return art ? `<img src="art/vehicles/${esc(art[1])}" alt="" loading="lazy" decoding="async">` : ic('car');
-    };
+    const picOf = v => gaPicImg(X.byId.get(v.model), v);
     const whereLbl = w => w === 'garage' ? 'Garage' : w === 'storage' ? 'Storage' : w === 'exclusive' ? 'Exclusive' : w === 'impound' ? 'Impound' : (w || 'Vehicle');
     const railItems = vehs.map(v => {
       const st = gaTrunkState(s.file, v), val = gaTrunkVal(G, st.slots), on = v.guid === sel.guid;
@@ -10137,11 +10135,18 @@
       ['jewelry_99', 'Jewelry ×99', '$20.8k'],
     ];
 
+    const itemGroups = ['Weapons', 'Consumables', 'Stash Bags', 'Commodities'];
+    const itemOpts = itemGroups.map(grp => {
+      const grpItems = (cat.items || []).filter(x => x.group === grp);
+      return grpItems.length ? `<optgroup label="${esc(grp)}">${grpItems.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+
     const slotCards = [];
     for (let i = 0; i < st.size; i++) {
       const sl = byIdx.get(i);
       if (sl) {
-        const lbl = bagById.get(sl.item)?.label || commById.get(sl.item)?.label || ('Item ' + sl.item);
+        const isBag = bagById.has(sl.item);
+        const lbl = bagById.get(sl.item)?.label || itemById.get(sl.item)?.label || commById.get(sl.item)?.label || ('Item ' + sl.item);
         const rows = (sl.contents || []).map((c, ci) => {
           const cm = commById.get(c.item);
           const clbl = cm?.label || ('0x' + c.item);
@@ -10155,6 +10160,11 @@
             </div>
           </div>`;
         }).join('');
+        const addCommHtml = `<div class="gtr-addc">
+            <select id="tr-addc-${esc(sel.guid)}-${i}" aria-label="Add commodity">${commOpts}</select>
+            <input class="gtr-qty" type="number" id="tr-addcq-${esc(sel.guid)}-${i}" min="1" max="99" value="99" aria-label="Add quantity">
+            <button type="button" class="btn small" data-act="ga-tr-addc" data-guid="${esc(sel.guid)}" data-slot="${i}">+ Add</button>
+          </div>`;
         slotCards.push(`<div class="gtr-slot">
           <div class="gtr-slot-h">
             <div class="gtr-slot-title">
@@ -10164,12 +10174,8 @@
             </div>
             <button type="button" class="btn small quiet" data-act="ga-tr-rmslot" data-guid="${esc(sel.guid)}" data-slot="${i}">Remove</button>
           </div>
-          ${rows ? `<div class="gtr-comms">${rows}</div>` : `<p class="note" style="margin:0">No child commodities${sl.qty > 1 ? ` · Qty ${nf.format(sl.qty)}` : ''}.</p>`}
-          <div class="gtr-addc">
-            <select id="tr-addc-${esc(sel.guid)}-${i}" aria-label="Add commodity">${commOpts}</select>
-            <input class="gtr-qty" type="number" id="tr-addcq-${esc(sel.guid)}-${i}" min="1" max="99" value="99" aria-label="Add quantity">
-            <button type="button" class="btn small" data-act="ga-tr-addc" data-guid="${esc(sel.guid)}" data-slot="${i}">+ Add</button>
-          </div>
+          ${rows ? `<div class="gtr-comms">${rows}</div>` : isBag ? `<p class="note" style="margin:0">Empty stash bag${sl.qty > 1 ? ` · Qty ${nf.format(sl.qty)}` : ''}.</p>` : `<div class="gtr-comm"><div class="gtr-comm-l"><span class="gtr-comm-name">Slot quantity</span><span class="gtr-comm-sub">0x${esc(sl.item)}</span></div><div class="gtr-comm-r"><input class="gtr-qty" type="number" min="1" max="99" value="${sl.qty || 1}" data-ga-tr-sqty="${esc(sel.guid)}" data-slot="${i}" aria-label="Slot quantity"></div></div>`}
+          ${isBag ? addCommHtml : `<details class="gtr-raw"><summary>Child commodities (optional)</summary>${addCommHtml}</details>`}
         </div>`);
       } else {
         const preBtns = quickPresets.map(([pid, lbl, sub]) =>
@@ -10180,6 +10186,11 @@
             <div class="gtr-slot-title"><span class="gtr-slot-n">Slot ${i + 1}</span><span class="note">Empty</span></div>
           </div>
           <div class="gtr-presets">${preBtns}</div>
+          ${itemOpts ? `<div class="gtr-item-row">
+            <select id="tr-item-${esc(sel.guid)}-${i}" aria-label="Pick any item">${itemOpts}</select>
+            <input class="gtr-qty" type="number" id="tr-itemq-${esc(sel.guid)}-${i}" min="1" max="99" value="1" aria-label="Item quantity">
+            <button type="button" class="btn small" data-act="ga-tr-putitem" data-guid="${esc(sel.guid)}" data-slot="${i}">Put item</button>
+          </div>` : ''}
           <details class="gtr-raw">
             <summary>Experimental: put raw item hash</summary>
             <div class="gtr-raw-row">
@@ -10204,6 +10215,7 @@
             <div class="gtr-hero-t">
               <h3>${esc(sel.label)}</h3>
               <div class="gtr-hero-meta">
+                ${gaM3d(X.byId.get(sel.model))}
                 <span class="gtr-pill">${esc(whereLbl(sel.where))}</span>
                 <span class="gtr-pill">${st.size ? `${st.slots.length} of ${st.size} slots used` : 'No trunk row'}</span>
                 ${val ? `<span class="gtr-pill is-cash">$${nf.format(val)}</span>` : ''}
@@ -10292,6 +10304,15 @@
       if (sl?.contents?.[ci]) sl.contents[ci].qty = qty;
       gaTidy(s.file); gaTrunkRender(); return;
     }
+    if (a === 'ga-tr-putitem') {
+      const itemId = ($(`#tr-item-${guid}-${slot}`)?.value || '').trim().toLowerCase();
+      const q = Math.max(1, Math.min(99, parseInt($(`#tr-itemq-${guid}-${slot}`)?.value || '1', 10) || 1));
+      if (!/^[0-9a-f]{8}$/.test(itemId)) return;
+      const tr = gaTrunkEnsure(s.file, v);
+      tr.slots = tr.slots.filter(x => x.slotIndex !== slot);
+      tr.slots.push({slotIndex: slot, item: itemId, qty: q, contents: []});
+      gaTidy(s.file); gaTrunkRender(); return;
+    }
     if (a === 'ga-tr-raw') {
       const rawIn = ($(`#tr-raw-${guid}-${slot}`)?.value || '').trim().toLowerCase().replace(/^0x/, '');
       const rawQ = Math.max(1, Math.min(99, parseInt($(`#tr-rawq-${guid}-${slot}`)?.value || '1', 10) || 1));
@@ -10344,6 +10365,15 @@
       const qty = Math.max(1, Math.min(99, parseInt(el.value, 10) || 1));
       const tr = gaTrunkEnsure(s.file, v), sl = tr.slots.find(x => x.slotIndex === slot);
       if (sl?.contents?.[ci]) sl.contents[ci].qty = qty;
+      gaTidy(s.file); gaTrunkRender(); return;
+    }
+    if (d.gaTrSqty !== undefined) {
+      const v = (G.vehicles || []).find(x => x.guid === d.gaTrSqty);
+      if (!v) return;
+      const slot = Number(d.slot);
+      const qty = Math.max(1, Math.min(99, parseInt(el.value, 10) || 1));
+      const tr = gaTrunkEnsure(s.file, v), sl = tr.slots.find(x => x.slotIndex === slot);
+      if (sl) sl.qty = qty;
       gaTidy(s.file); gaTrunkRender(); return;
     }
   }
@@ -20643,7 +20673,7 @@
     if (el.dataset.geSel !== undefined || el.dataset.geSlot !== undefined || el.dataset.geSirenBar !== undefined || el.dataset.geSirenLivery !== undefined
         || el.dataset.geSirenLights !== undefined || el.dataset.geSirenSound !== undefined) geSelect(el);
     if (el.dataset.pmDonor !== undefined || el.dataset.pmSlot !== undefined || el.dataset.pmKit !== undefined) pmSelect(el);   // MY MODS: PART MERGE
-    if (el.dataset.gaTrSize !== undefined || el.dataset.gaTrCqty !== undefined) { gaTrunkChange(el); return; }
+    if (el.dataset.gaTrSize !== undefined || el.dataset.gaTrCqty !== undefined || el.dataset.gaTrSqty !== undefined) { gaTrunkChange(el); return; }
     if (el.dataset.gaSpot !== undefined || el.dataset.gaRecord !== undefined || el.dataset.gaPolice !== undefined || el.dataset.gaGive !== undefined || el.dataset.gaExp !== undefined
         || el.dataset.gaSeen !== undefined || el.dataset.gaUp !== undefined || el.dataset.gaTracker !== undefined || el.dataset.gaSirenBar !== undefined || el.dataset.gaSirenLivery !== undefined
         || el.dataset.gaSirenLights !== undefined || el.dataset.gaSirenSound !== undefined || el.dataset.gaOwner !== undefined || el.dataset.gaPickOwner !== undefined

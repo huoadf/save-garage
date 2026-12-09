@@ -1044,6 +1044,45 @@ TRUNK_CATALOG = {
     'commodities': list(TRUNK_COMMODITIES),
     'presets': list(TRUNK_PRESETS),
 }
+_TRUNK_ITEMS_CACHE = None
+
+
+def _trunk_items():
+    """Grouped game item choices for the Trunk Editor (Weapons, Consumables, Stash Bags, Commodities)."""
+    global _TRUNK_ITEMS_CACHE
+    if _TRUNK_ITEMS_CACHE is not None:
+        return _TRUNK_ITEMS_CACHE
+    import items as _items, guns as _guns, consumables as _cons, gamenames as _gnames
+    out = []
+    # Weapons (items.ITEMS k=='weapon' + any extra guns.ALL_RECIPES spec)
+    weps = {}
+    for x in _items.ITEMS.values():
+        if x.get('k') == 'weapon':
+            hid = x['id'].lower()
+            gn = (_gnames.ITEMS.get(hid) or [None])[0]
+            raw = x.get('n') or ''
+            lbl = gn or (raw.replace('weaponspec_', '').replace('_', ' ').title() if raw else hid)
+            weps[hid] = lbl
+    for name in _guns.ALL_RECIPES:
+        hid = '%08x' % (J(name) & 0xffffffff)
+        if hid not in weps:
+            gn = (_gnames.ITEMS.get(hid) or [None])[0]
+            weps[hid] = gn or name.replace('weaponspec_', '').replace('_', ' ').title()
+    for hid, lbl in sorted(weps.items(), key=lambda kv: (kv[1].lower(), kv[0])):
+        out.append({'id': hid, 'label': lbl, 'group': 'Weapons', 'maxQty': 1})
+    # Consumables
+    for key, raw_name, max_q in _cons.CONSUMABLES:
+        h = _cons.J(raw_name)
+        lbl = _cons.LABEL.get(h, key.replace('_', ' ').title())
+        out.append({'id': '%08x' % (h & 0xffffffff), 'label': lbl, 'group': 'Consumables', 'maxQty': max_q})
+    # Stash Bags
+    for b in TRUNK_BAGS:
+        out.append({'id': b['id'], 'label': b['label'], 'group': 'Stash Bags', 'maxQty': 1})
+    # Commodities (direct slot placement)
+    for c in TRUNK_COMMODITIES:
+        out.append({'id': c['id'], 'label': c['label'], 'group': 'Commodities', 'maxQty': TRUNK_QTY_MAX})
+    _TRUNK_ITEMS_CACHE = out
+    return out
 # VehicleBitSets (RED TAG in the module notes). PARKED_BITS: what the game writes for an owned car parked in a garage spot
 # (every registered, bought or story car of the owner's game-only saves), and what an added car with a record gets.
 # REGISTERED_BITS: what 1.42.2 to 1.44.1 wrote instead (32 | 16, the value Neon Tide and SaveRift's generator write); kept
@@ -6156,7 +6195,7 @@ def read(b):
                                    'detail': UPGRADES[k]['detail']} for k in UPGRADE_ORDER],
                         'experimental': True, 'tested': True, 'why': UPGRADES_NOTE},
            'trunks': {'supported': '2, 4, 6, or 10 slots + stash bags / items (experimental)', 'why': 'Trunk size & slot contents editor.'},
-           'trunkCatalog': TRUNK_CATALOG,
+           'trunkCatalog': dict(TRUNK_CATALOG, items=_trunk_items()),
            'plates': {'length': PLATE_LEN, 'half': PLATE_HALF, 'gap': PLATE_GAP, 'chars': PLATE_CHARS, 'donor': plate_text(DONOR_BYTES)},
            # the phone app's name words (vehiclenames.py), in the game's order: the app name of a shared car is picked here
            'appNames': [{'hash': fl.hexid(h), 'text': en, 'list': 'first' if label.startswith('VEH_NAME_') else 'last'}
