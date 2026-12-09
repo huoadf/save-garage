@@ -1034,7 +1034,10 @@ SPECIAL_VEHICLES = (0x2ea68690, 0x65bca221, 0x6827cf72,   # rhino (Rhino Tank), 
                     # a Military sedan (garage_unseen, native garagestock build): added with a donor record into a garage spot
                     # (6 Dec 2026, PS5 Pro) it was called with the phone's vehicle app, delivered and working, and kept its
                     # custom plate (PAT  IOT) across a game save. Nothing else is tested: not driving it out of a garage.
-                    0xd80f4a44)                          # patriot3 ('92 Patriot)
+                    0xd80f4a44,                          # patriot3 ('92 Patriot)
+                    # Hauners Ridgway (ridgway, Military, garage_unseen, game configuration 0 build in garagevariants.GAME_STOCK:
+                    # spec 0xe1e5b6cf ridgway_base_spec, item 0xefd24926, 77 parts, zero tracker words).
+                    0x45990315)                          # ridgway (Hauners Ridgway)
 # Aircraft (LAZER b39b0ae6, Buzzard 2f03547b, Cargobob fcfcb68b, Police Maverick 1517d4d9) were tried too and DO NOT work from a
 # car garage: the jet spawns inside the garage with no airspace and clips/glitches, and they never list in ScooterBrothers.
 # They need an aircraft storage spot (airstrip/hangar/helipad) we don't place into yet, so they stay out until that exists.
@@ -3420,12 +3423,16 @@ def _choice(choice):
             # save-load. Allowed only with experimental: true (as fill_plan gates the same models behind unseen=True). The
             # curated SPECIAL_VEHICLES keep their own opt-in path (the Rhino was PS5-confirmed), as do edition cars.
         if spot is not None:
-            m = _SPOT.fullmatch(spot)
-            if not m:
-                raise fl.FeatureError('bad_spot')
-            spot = (int(m.group(1), 16), bool(m.group(2)), None if m.group(3) is None else int(m.group(3)))
-            if spot[1] and not exp:
-                raise fl.FeatureError('experimental_only')
+            if spot == 'exclusive':
+                if not exp:
+                    raise fl.FeatureError('experimental_only')
+            else:
+                m = _SPOT.fullmatch(spot)
+                if not m:
+                    raise fl.FeatureError('bad_spot')
+                spot = (int(m.group(1), 16), bool(m.group(2)), None if m.group(3) is None else int(m.group(3)))
+                if spot[1] and not exp:
+                    raise fl.FeatureError('experimental_only')
         amods = _mod_set(a['mods']) if a.get('mods') is not None else []
         if amods:
             # the mods of an added car (MODS): EXPERIMENTAL, and only on a car that gets a record (the words go in it)
@@ -3792,7 +3799,7 @@ def _donor_source(mh, edition):
     if edition:
         return EDITIONS[mh]['donor']
     if mh in SPECIAL_VEHICLES:
-        return gd.DONORS.get(mh) or gs.STOCK.get(mh)   # a curated donor (the Rhino route), else a native stock build
+        return gd.DONORS.get(mh) or gs.STOCK.get(mh) or gvar.GAME_STOCK.get(mh)   # a curated donor, native stock, or game-config build
     stock = gs.STOCK.get(mh)
     donor = gd.DONORS.get(mh)
     if stock is not None and stock['source'] == 'native':
@@ -4087,6 +4094,15 @@ def _plan(req, v, ctx):
                        for k in SPOT_ORDER[(g['capacity'], True)]):
                     raise fl.FeatureError('parking_only')
                 raise fl.FeatureError('no_free_spot')
+        elif spot == 'exclusive':
+            if v['exclusive'] is None:
+                raise fl.FeatureError('garage_layout')
+            adds.append({'kind': 'exclusive_custom', 'model': a['model'], 'mode': a['record'], 'plate': a.get('plate'),
+                         'police': a.get('police'), 'variant': a.get('variant'), 'standout': a.get('standout'),
+                         'mods': a.get('mods'), 'siren': a.get('siren'), 'owner': a.get('owner', 0),
+                         'slot_model': a.get('slot_model'), 'armed': a.get('armed'),
+                         'police_spec': a.get('police_spec'), 'shared': a.get('shared')})
+            continue
         else:
             pid, ambient, k = spot
             if pid not in PROPERTIES:
@@ -4144,7 +4160,7 @@ def _plan(req, v, ctx):
                 raise fl.FeatureError('spot_taken')
             pick = (g, k)
         if mode == 'donor' and not req['experimental'] and not a.get('police') and not a.get('standout') and not sh and \
-                (_donor(a['model'], False) or {}).get('source') == 'gamedata':
+                a['model'] not in SPECIAL_VEHICLES and (_donor(a['model'], False) or {}).get('source') == 'gamedata':
             raise fl.FeatureError('experimental_only')  # GAME VARIANTS: a build from the game's configuration, untested
         if mode == 'none' and not req['experimental']:
             # no record (SaveKey 0): a shape the game never writes for an owned car, which spawns on its brake discs with
@@ -4539,7 +4555,8 @@ def _build(v, ctx, gives, adds, upgrades=()):
             rows.append(_main_row(block[3], block[0], TRUNK_ITEM[e['trunk']], S_TRUNK, eq=True))
             objects.append({'what': 'edition_car', 'add': a, 'rows': rows[first:], 'key': key})
             continue
-        g, k = a['garage'], a['k']
+        is_excl = a['kind'] == 'exclusive_custom'
+        g, k = (None, 0) if is_excl else (a['garage'], a['k'])
         so = a.get('standout')                          # a Standout Vehicle's checked build (_standout_build), or None
         police = bool(a.get('police'))
         variant = a.get('variant')
@@ -4563,7 +4580,7 @@ def _build(v, ctx, gives, adds, upgrades=()):
                 raise fl.FeatureError('no_donor')
             rec_src = _with_spec(rec_src, POLICE_SPEC[mh])
         block = guids.block(1 + len(sh['rows']) if sh else 1 + len(child_specs) + len(mod_rows))
-        gguid = g['row']['guid'] if g['row'] is not None else garage_guid[(g['pid'], g['ambient'])]
+        gguid = v['exclusive']['guid'] if is_excl else (g['row']['guid'] if g['row'] is not None else garage_guid[(g['pid'], g['ambient'])])
         # a serial of its own, never the build's configuration hash: no row of the owner's game-written saves has a
         # configuration hash as its serial (1.42.2 to 1.44.1 used the stock build's when free; RED TAG in the notes)
         serial = _fresh32('sgarage/serial/%08x/%d' % (mh, block[0] & M32), serial_taken)
@@ -4572,8 +4589,10 @@ def _build(v, ctx, gives, adds, upgrades=()):
         if a['mode'] == 'donor':
             key = _fresh32('sgarage/record/%08x/%d' % (mh, block[0] & M32), key_taken)
             records.append((key, rec_src, a['plate']))
+        excl_slot = _fresh32('sgarage/exclslot/%08x/%d' % (mh, block[0] & M32), serial_taken) if is_excl else SPOT[k]
+        park_pid = 0 if is_excl else g['pid']
         if sh:
-            root = _vehicle_row(block[0], gguid, MODELS[mh]['item'], SPOT[k], SPOT[k], serial, key, PARKED_BITS, g['pid'], preset)
+            root = _vehicle_row(block[0], gguid, MODELS[mh]['item'], excl_slot, SPOT[k], serial, key, PARKED_BITS, park_pid, preset)
             root.update({V_B3: _s32(sh['n1']), V_A5: _s32(sh['n2'])})
             rows.append(root)
             for idx, (item, slot_h, eq, qty) in enumerate(sh['rows'], 1):
@@ -4581,8 +4600,8 @@ def _build(v, ctx, gives, adds, upgrades=()):
         else:
             # AIRCRAFT CALLED WITH SCOOTERBROTHERS: the road car's ItemId on the row, everything else the aircraft's own
             inv_mh = a.get('slot_model') or mh
-            rows.append(_vehicle_row(block[0], gguid, MODELS[inv_mh]['item'], SPOT[k], SPOT[k], serial, key,
-                                     PARKED_BITS if key else 0, g['pid'], preset, owner=a.get('owner', 0)))
+            rows.append(_vehicle_row(block[0], gguid, MODELS[inv_mh]['item'], excl_slot, SPOT[k], serial, key,
+                                     PARKED_BITS if key else 0, park_pid, preset, owner=a.get('owner', 0)))
         for idx, (item, slot_h, eq) in enumerate(child_specs, 1):
             if item in TRACKER_ITEMS and not WRITE_TRACKERS:
                 continue                                # TRACKERS: never written; its GUID stays unused, so the car's
@@ -4590,7 +4609,7 @@ def _build(v, ctx, gives, adds, upgrades=()):
             rows.append(_main_row(block[idx], block[0], item, slot_h, eq=eq))
         for idx, (item, slot_h, eq) in enumerate(mod_rows, 1 + len(child_specs)):
             rows.append(_main_row(block[idx], block[0], item, slot_h, eq=eq))
-        objects.append({'what': 'vehicle', 'add': a, 'rows': rows[first:], 'key': key, 'spot': _spot_id(g['pid'], g['ambient'], k)})
+        objects.append({'what': 'vehicle', 'add': a, 'rows': rows[first:], 'key': key, 'spot': 'exclusive' if is_excl else _spot_id(g['pid'], g['ambient'], k)})
     for u in upgrades:
         if not u['rows_spec']:
             continue
@@ -5678,6 +5697,16 @@ def _apply(b, req):
                         'to': 'delivered' if o['key'] else 'waiting for delivery', 'garage': fl.hexid(e['garage']),
                         'record': a['mode'], 'donor': rec, 'plate': plate, 'plateWordDropped': word, 'trunk': e['trunk'],
                         'rows': len(o['rows'])})
+        elif a.get('kind') == 'exclusive_custom':
+            log.append({'what': 'garage', 'step': 'vehicle', 'model': fl.hexid(mh), 'name': m['name'], 'tag': m['tag'],
+                        'label': 'Vehicle added (delivery-only): %s%s' % (
+                            so['name'] if so else model_label(mh),
+                            ' (called with ScooterBrothers as %s%s)' % (model_label(a['slot_model']), ', armed' if a.get('armed') else '')
+                            if a.get('slot_model') else ''),
+                        'from': '', 'to': 'delivery-only (exclusive)', 'spot': 'exclusive', 'property': 'exclusive',
+                        'record': a['mode'], 'donor': rec, 'plate': plate, 'plateWordDropped': word,
+                        'trunk': m['trunk'] or None, 'rows': len(o['rows']), 'police': bool(a.get('police')),
+                        'variant': fl.hexid(a['variant']) if a.get('variant') else None})
         else:
             g = a['garage']
             log.append({'what': 'garage', 'step': 'vehicle', 'model': fl.hexid(mh), 'name': m['name'], 'tag': m['tag'],
@@ -5700,7 +5729,7 @@ def _apply(b, req):
                         'armed': bool(a.get('armed')),
                         'policeSpec': bool(a.get('police_spec')),
                         'experimental': bool(so) or bool(a.get('slot_model')) or g['ambient'] or PROPERTIES[g['pid']]['kind'] in EXPERIMENTAL_KINDS
-                        or (a.get('police_spec') and mh not in POLICE_SPEC_PS5) or (d or {}).get('source') == 'gamedata'
+                        or (a.get('police_spec') and mh not in POLICE_SPEC_PS5) or ((d or {}).get('source') == 'gamedata' and mh not in SPECIAL_VEHICLES)
                         or bool(a.get('variant') and gpv.BY_KEY[a['variant']].get('experimental'))})
     txt, slog = st.apply()
     if slog:

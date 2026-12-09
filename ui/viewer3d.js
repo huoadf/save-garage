@@ -288,7 +288,7 @@ export class Viewer {
     this.quality = quality === 'simple' || quality === 'web' ? quality : quality !== 'hd' && lowEnd() ? 'web' : 'hd';
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({antialias: this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'default' : 'low-power'});
+      renderer = new THREE.WebGLRenderer({antialias: this.quality !== 'simple', alpha: true, powerPreference: this.quality === 'hd' ? 'high-performance' : 'low-power'});
     } catch (e) { throw new ModelError('webgl', String(e?.message || e)); }
     if (!renderer.getContext()) throw new ModelError('webgl');
     // a driver that draws in software: Simple, unless the player picked a quality themselves
@@ -306,7 +306,7 @@ export class Viewer {
       try { host.dispatchEvent(new CustomEvent('sg-3d-lost', {bubbles: true, detail: {quality: this.quality}})); } catch { /* no DOM events */ }
     };
     renderer.domElement.addEventListener('webglcontextlost', this.onLost);
-    renderer.setPixelRatio(this.quality === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !lowEnd() ? 2 : 1.5));
+    renderer.setPixelRatio(this.quality === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -316,7 +316,7 @@ export class Viewer {
     renderer.domElement.tabIndex = -1;
     host.append(renderer.domElement);
     this.renderer = renderer;
-    this.anisotropy = this.quality === 'simple' ? 1 : Math.min(renderer.capabilities.getMaxAnisotropy?.() || 1, this.quality === 'hd' ? 8 : 4);
+    this.anisotropy = this.quality === 'simple' ? 1 : Math.min(renderer.capabilities.getMaxAnisotropy?.() || 1, 4);
     this.scene = new THREE.Scene();
     // image-based light: three.js's room, made here (no picture downloaded), prefiltered once per viewer
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1208,7 +1208,7 @@ export class Showroom extends Viewer {
   setQuality(q) {
     this.quality = q === 'hd' ? 'hd' : q === 'simple' || (this.software && !Q3()?.picked()) ? 'simple' : 'web';
     if (this.lost) return;
-    this.renderer.setPixelRatio(this.quality === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, this.quality === 'hd' && !this.phone ? 2 : 1.5));
+    this.renderer.setPixelRatio(this.quality === 'simple' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.shadowMap.enabled = this.quality === 'hd';
     if (this.key) {
       this.key.castShadow = this.quality === 'hd';

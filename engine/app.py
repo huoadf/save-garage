@@ -5555,6 +5555,8 @@ class H(BaseHTTPRequestHandler):
         headers = {'X-Content-Type-Options': 'nosniff'}
         if f.suffix == '.html':                          # engine/models3d.py: the page's one policy (Teleport map, View in 3D)
             headers.update({'Content-Security-Policy': models3d.page_csp(data, CFG), 'Referrer-Policy': 'no-referrer'})
+        if f.suffix.lower() in ('.webp', '.png', '.svg', '.woff2', '.gz'):
+            headers['Cache-Control'] = 'public, max-age=86400'
         ctype = STATIC_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'
         self._send(200, raw=data, ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.mjs', '.css') else ''), headers=headers)
 

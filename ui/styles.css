@@ -5224,7 +5224,8 @@ input.gtr-qty[type="number"] { width: 66px; min-width: 0; max-width: 66px; flex:
 .w3x .w3e-catb .w3e-n { font-size: .72rem; opacity: .75; }
 .w3x .w3e-subs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .6rem; }
 .w3x .w3e-tiles { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .65rem; }
-.w3x .w3e-tile { min-width: 0; display: grid; gap: .2rem; align-content: start; padding: .35rem; border-radius: 11px; border: 1px solid transparent; transition: background .12s ease, border-color .12s ease; }
+.w3x .w3e-tile { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; gap: .2rem; align-content: start; padding: .35rem; border-radius: 11px; border: 1px solid transparent; transition: background .12s ease, border-color .12s ease; }
+.w3x .w3e-tile .w3e-st { max-width: 100%; white-space: normal; line-height: 1.25; }
 .w3x .w3e-tile:hover { background: var(--sg-surface-2, #252142); border-color: var(--sg-line-1, rgba(255,255,255,.1)); }
 .w3x .w3e-tile.is-worn { background: color-mix(in srgb, var(--sg-vice-magenta, #fa2889) 10%, var(--sg-surface-2, #252142)); border-color: color-mix(in srgb, var(--sg-vice-magenta, #fa2889) 55%, transparent); }
 .w3x .w3e-tpic { width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; }
@@ -5257,3 +5258,4 @@ input.gtr-qty[type="number"] { width: 66px; min-width: 0; max-width: 66px; flex:
 .review li .rev-x { appearance: none; border: 1px solid var(--sg-line-1); background: transparent; color: var(--sg-text-2); width: 1.55rem; height: 1.55rem; border-radius: var(--sg-radius-sm); display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0; flex: none; transition: color var(--sg-dur-fast), border-color var(--sg-dur-fast), background-color var(--sg-dur-fast); }
 .review li .rev-x:hover { color: #ff6b8b; border-color: rgba(255, 107, 139, .55); background: rgba(255, 107, 139, .12); }
 .gtr-comm-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+.w3e-tile, .ga-vcard:not(.is-open), .ga-mcard, .ga-ed-list > li { content-visibility: auto; contain-intrinsic-size: auto 220px; }

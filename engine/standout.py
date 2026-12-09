@@ -12,6 +12,7 @@ from money import joaat
 import garagelooks
 import garagemods
 import garagevariants
+import meggapresets
 from standoutdata import RECIPES
 
 ART = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parents[1]) / 'ui' / 'art' / 'standouts'
@@ -134,7 +135,8 @@ def checksum(model, preset, recipe):
 
 
 _GUFFY_K, _GUFFY_REC = _build_guffy_tempesta()
-CUSTOM = {_GUFFY_K: _GUFFY_REC}
+CUSTOM = {_GUFFY_K: _GUFFY_REC, **meggapresets.RECIPES}
+PLATES = {**PLATES, **meggapresets.PLATES}
 RECIPES = {**RECIPES, **CUSTOM}
 ALL = {**RECIPES, **CONFIG_LOOKS, **GAME, **CALLED, **MISSION}
 BY_PRESET = {preset: (model, preset) for model, preset in ALL}

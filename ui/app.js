@@ -1140,7 +1140,8 @@
       }
       if (++S.failures >= 3) { S.offline = true; renderStatus(); }
     } finally {
-      setTimeout(poll, 1000);
+      const wait = running() ? 1000 : document.hidden ? 10000 : 3500;
+      setTimeout(poll, wait);
     }
   }
 
@@ -9652,7 +9653,7 @@
   function gaSubTabs(s, plan, sub) {
     const G = S.garage[s.file], X = gaIndex(G), g = gaDraft(s.file), expOn = gaExpOn(s.file);
     const totalCars = (G.vehicles || []).length;
-    const visCatalog = X.models.filter(m => (!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m)))).length;
+    const visCatalog = X.models.filter(m => m.name === 'ridgway' || ((!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m))))).length;
     const polPicks = Object.values(g.add).filter(a => a.police).length;
     const edSpecCount = (G.editionCars || []).length + (G.special || []).length + (G.standouts || []).length;
     const normProps = (G.properties || []).filter(p => !GA_EXP.has(p.kind));
@@ -9994,14 +9995,15 @@
       <p class="ga-mod-note">${esc(T(groups ? 'If another car is in that spot, the two cars swap spots.' : 'No other spot can take this car now.'))} ${esc(T('For now a car moves only within its own garage.'))}</p></div>`;
   }
 
-  // Quick bulk toolbar for parked-car performance upgrades
+  // Quick bulk toolbar for parked-car performance upgrades (Turbo, Transmission, Nitrous only)
+  const GA_CORE_UPS = new Set(['turbo', 'transmission', 'nitrous']);
   function gaUpgradeBar(file, plan) {
     const g = gaDraft(file);
     let eligible = 0, missing = 0, staged = 0;
     for (const o of plan.spots.values()) {
       const v = o.car?.v;
       if (!v || !v.upgradeEdit || !v.key || g.remove[o.id] || g.replace[o.id]) continue;
-      const can = v.upgrades?.canAdd || [];
+      const can = (v.upgrades?.canAdd || []).filter(id => GA_CORE_UPS.has(id));
       if (!can.length) continue;
       eligible++;
       const cur = new Set(g.upgrades[v.key] || []);
@@ -10262,9 +10264,11 @@
           }).join('') : '');
 
       if (looseCards || !qWords.length) {
+        const strayN = loose.filter(v => v.where === 'storage' && v.storage !== 'pool' && !v.tracked && gaLooseId(v) && !g.remove[gaLooseId(v)]).length;
+        const recallBtn = strayN ? `<button type="button" class="btn small quiet" data-act="ga-recall-stray" title="Stage removal of extra untracked personal cars (keeps each character’s 1 active car)">${ic('restore')}Recall ${nf.format(strayN)} extra personal ${strayN === 1 ? 'car' : 'cars'}</button>` : '';
         looseSection = `<section class="ga-gsec ga-loose-sec">
           <div class="ga-gsec-head">
-            <div class="ga-gsec-title"><h4 class="nm">Not in a garage</h4><span class="ga-flags"><span class="ga-flag" data-no-i18n>${nf.format(looseCount)}</span></span></div>
+            <div class="ga-gsec-title"><h4 class="nm">Not in a garage</h4><span class="ga-flags"><span class="ga-flag" data-no-i18n>${nf.format(looseCount)}</span></span>${recallBtn}</div>
             ${lfBar}
           </div>
           <p class="note ga-loose-note">Vehicles on your phone list, personal cars outside a garage, impounded cars, and edition cars waiting for delivery. Removing one frees its place among the 40 vehicles the phone lists, and leaves your completion as it is. Tested on a PS5 by NexusRisen for phone-list and modded cars; removing the car a character is driving is experimental.</p>
@@ -10284,6 +10288,7 @@
   // the spot a car could move to: its own and compatible free spots, by garage
   function gaSpotSelect(file, plan, key, a) {
     const exp = gaExpOn(file), opts = a.standout ? [] : [`<option value="" ${a.spot ? '' : 'selected'}>${esc(T('First free spot'))}</option>`];
+    if (exp) opts.push(`<option value="exclusive" ${a.spot === 'exclusive' ? 'selected' : ''}>Delivery-only (Exclusive — don't spawn in garage)</option>`);
     for (const x of plan.garages) {
       if (a.standout ? !gaStandoutGarage(x) : ((x.ambient && !exp) || x.kind === 'impound')) continue;
       const ok = x.spots.filter(o => !o.car || o.car.key === key).sort((p, q) => p.index - q.index);
@@ -10377,13 +10382,15 @@
     if (!v.upgradeEdit || !v.key || !v.upgrades || !items?.length) return '';
     const k = esc(v.key), picked = new Set(gaDraft(file).upgrades[v.key] || []);
     const have = new Set(v.upgrades.installed || []), blocked = new Set(v.upgrades.blocked || []);
-    const canAdd = v.upgrades.canAdd || [];
-    const allPicked = canAdd.length > 0 && canAdd.every(id => picked.has(id));
-    const headAct = canAdd.length
-      ? (allPicked
+    const coreCan = (v.upgrades.canAdd || []).filter(id => GA_CORE_UPS.has(id));
+    const allPicked = coreCan.length > 0 && coreCan.every(id => picked.has(id));
+    const headAct = picked.size > 0 && allPicked
+      ? `<button type="button" class="btn small quiet" data-act="ga-up-car-clear" data-key="${k}">Clear</button>`
+      : coreCan.length && !allPicked
+        ? `<button type="button" class="btn small quiet" data-act="ga-up-car-all" data-key="${k}">${ic('plus')}Install all</button>`
+        : picked.size > 0
           ? `<button type="button" class="btn small quiet" data-act="ga-up-car-clear" data-key="${k}">Clear</button>`
-          : `<button type="button" class="btn small quiet" data-act="ga-up-car-all" data-key="${k}">${ic('plus')}Install all</button>`)
-      : have.length >= items.length ? `<span class="ga-mod-done">${ic('check-circle')}Maxed</span>` : '';
+          : have.length >= items.length ? `<span class="ga-mod-done">${ic('check-circle')}Maxed</span>` : '';
     const tiles = items.map(it => {
       const isHave = have.has(it.id), isBlk = blocked.has(it.id), on = picked.has(it.id);
       const cls = isHave ? 'is-have' : isBlk ? 'is-blocked' : on ? 'is-on' : '';
@@ -10622,7 +10629,7 @@
     // the game has no story-mode way to own them, so a car added from one spawns incomplete and can stop the save loading
     // special vehicles have their own section too, and are in the list with Experimental on (1.54.0: players looked for
     // the '92 Patriot here after 1.53.0 moved it to Special vehicles only)
-    const vis = m => (!m.special || expOn) && (expOn || m.tag !== 'garage_unseen');
+    const vis = m => m.name === 'ridgway' || ((!m.special || expOn) && (expOn || m.tag !== 'garage_unseen'));
     const browse = X.models.filter(vis);
     const counts = {'': browse.length};
     for (const m of browse) counts[m.class] = (counts[m.class] || 0) + 1;
@@ -10638,9 +10645,27 @@
     // the spot picked under Your garages, which the next car takes (pull request #41)
     const goes = !repFor && to ? `<div class="callout info ga-target" id="ga-target"><span>Next car goes to</span> <span class="ga-where-to">${gaPropIn(to.garage.prop)}${to.garage.ambient ? ' · <span>Parking</span>' : ''}
         · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>` : '';
+    const callables = X.models.filter(m => m.callable);
+    const slotCars = X.models.filter(m => m.slotCar);
+    const sbDef = gaSlotDefault(G) || slotCars[0]?.model || '';
+    const sbCard = callables.length && slotCars.length ? `<div class="callout info" style="display:grid;gap:.55rem;margin-bottom:.75rem;padding:.8rem .95rem" id="ga-sb-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+        <strong>${ic('phone')} Call with ScooterBrothers (Any Vehicle)</strong>
+        <span class="note">Spoof any vehicle (${callables.length} available: jets, helis, tanks, APC, boats, trucks, cars) into a road car’s slot.</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:end">
+        <label class="ga-sel" style="flex:1 1 9rem"><span>Filter vehicle</span><input type="search" class="in" data-ga-sb-q placeholder="Search APC, Lazer, Boat, Tank…" autocomplete="off"></label>
+        <label class="ga-sel" style="flex:1.4 1 13rem"><span>Vehicle to spawn</span><select data-ga-sb-model>${callables.map(m => `<option value="${esc(m.model)}" data-armed="${m.armed ? '1' : ''}">${esc(m.label || m.name)} (${esc(gaClass(m.class))})${m.armed ? ' · Armed' : ''}</option>`).join('')}</select></label>
+        <label class="ga-sel" style="flex:1 1 10rem"><span>Disguise as (ScooterBros slot)</span><select data-ga-sb-slot>${slotCars.map(m => `<option value="${esc(m.model)}"${m.model === sbDef ? ' selected' : ''}>${esc(m.label || m.name)}</option>`).join('')}</select></label>
+        <label class="toggle" style="margin-bottom:.3rem"><input type="checkbox" role="switch" data-ga-sb-excl checked><span class="track" aria-hidden="true"></span> Delivery-only</label>
+        <label class="toggle" style="margin-bottom:.3rem"><input type="checkbox" role="switch" data-ga-sb-armed><span class="track" aria-hidden="true"></span> Armed</label>
+        <button type="button" class="btn small primary" data-act="ga-sb-add">${ic('plus')}<span>Add to ScooterBrothers</span></button>
+      </div>
+    </div>` : '';
     return `<div class="group ga-add"><div class="section-head"><h3>Add a car</h3>${riskTag('caution')}
         <p>Puts a car in a free spot, as the game parks one. Where a save holds a record of the model’s look and parts, the car comes with it. A car added with a record was tested on a PS5: the game delivered it when asked. Without one, the game has to make the record when the car first comes out, which a PS5 test still has to show.</p>
         <p>Turbo, transmission and nitrous can be added to parked cars under Your garages, tested on a PS5. In the Mod shop, parked cars and cars you add here can also take engine stages, transmission levels and boost: experimental, not tested on a PS5.</p></div>
+      ${sbCard}
       ${expOn
         ? `<div class="callout danger">${esc('With Experimental on, the picker also lists vehicles the game keeps no story-mode way to own: aircraft, boats, construction machines, military and emergency vehicles. A car added from one has no wheels until the game rebuilds it, which it can’t do for these, and adding one can make GTA VI refuse to load the save. Save Garage keeps a backup, but add one at a time and load the game to check before you rely on it.')}</div>`
         : unseenHeld ? ga3Problem(esc('Some vehicles aren’t shown: aircraft, boats, trains, military and emergency vehicles, and other kinds never kept in a game garage. The game has no story-mode way to own them, so a car added from one spawns with no wheels and can stop the save loading.'), esc(T('To add one anyway, turn on Experimental at the top of this tab.')), ga3ExpBtn()) : ''}
@@ -10835,7 +10860,7 @@
     const expOn = gaExpOn(file);
     const squash = t => t.replace(/[\s\u2010-\u2015-]+/g, '');
     const text = m => m.text + ' ' + (cls[m.class] ??= String(T(gaClass(m.class))).toLowerCase());
-    return X.models.filter(m => (!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m))) && (!W.cls || m.class === W.cls) && (!W.seen || m.tag === 'garage_seen')
+    return X.models.filter(m => (m.name === 'ridgway' || ((!m.special || expOn) && (expOn || (m.tag !== 'garage_unseen' && !gaBare(m))))) && (!W.cls || m.class === W.cls) && (!W.seen || m.tag === 'garage_seen')
       && words.every(w => { const t = text(m); return t.includes(w) || squash(t).includes(squash(w)); }));
   }
   // a search in Add a car that finds police or emergency looks (their words, or a look's name) points to their section
@@ -11758,7 +11783,7 @@
           <p class="m3d-msg ge-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
           <div class="m3d-opts gp-opts">
             ${m3dQualitySel()}
-            ${cfgs.length > 1 ? `<label class="m3d-opt">Look <select data-ge-sel="cfg" ${GE.busy ? 'disabled' : ''}>${cfgs.map(c => `<option value="${esc(c)}"${c === src.cfg ? ' selected' : ''}>${esc(T(`Game configuration ${c}`))}${src.gv.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>` : ''}
+            ${cfgs.length > 1 ? `<label class="m3d-opt">Look <select data-ge-sel="cfg" ${GE.busy ? 'disabled' : ''}>${cfgs.map(c => `<option value="${esc(c)}"${c === src.cfg ? ' selected' : ''}>${esc(T(`Game configuration ${c}`))}${src.gv.configs[c].emergency ? ' · ' + esc(T('Police or emergency')) : ''}</option>`).join('')}</select></label>${car.kind === 'car' && car.v?.modEdit && src.gv?.configs?.[src.cfg]?.parts?.length ? `<button type="button" class="btn small ${gaDraft(s.file).myModSwaps?.[car.v.key]?.lookConfig?.cfg === src.cfg ? 'primary' : 'quiet'}" data-act="pm-save-look" title="Stage this game configuration’s parts so it saves as an edit (experimental)">${ic('save')}<span>${gaDraft(s.file).myModSwaps?.[car.v.key]?.lookConfig?.cfg === src.cfg ? `Look ${esc(src.cfg)} staged` : 'Save this look'}</span></button>` : ''}` : ''}
             ${gpSirenOpts(vw, 'ge', GE.busy)}
           </div>
           ${m3dWhyNote()}
@@ -11885,10 +11910,51 @@
     return [...mine, ...kept, ...mmSaved(car, file).filter(m => !off.has(m.part))];
   };
   function pmAsm(file, car, src, tier, view) {
+    const set = pmStore(file, car);
+    const stripDrop = set.strip?.drop?.length ? new Set(set.strip.drop) : null;
+    const clear = [];
+    if (stripDrop && src.gv?.mods) {
+      for (const w of stripDrop) {
+        const sl = src.gv.mods[w]?.slot;
+        if (sl && !clear.includes(sl)) clear.push(sl);
+      }
+    }
     const merges = pmList(file, car);
-    let asm = G3D_MOD_SYNC.assemble(src.gv, src.cfg, tier, {mods: view});
-    if (merges.length && tier === 'hd' && asm && !asm.changed) asm = G3D_MOD_SYNC.assemble(src.gv, src.cfg, 'web', {mods: view});
+    let asm = G3D_MOD_SYNC.assemble(src.gv, src.cfg, tier, {mods: view, clear});
+    if ((merges.length || clear.length) && tier === 'hd' && asm && !asm.changed) asm = G3D_MOD_SYNC.assemble(src.gv, src.cfg, 'web', {mods: view, clear});
     return merges.length ? G3D_MOD_SYNC.mergeAssembly(asm, src.gv, src.cfg, view, merges, pmGarage(), tier) : asm;
+  }
+  const PM_STRIP_KEEP = new Set([
+    'chassis', 'wheels', 'rims', 'rims_front', 'rims_rear', 'tyres', 'tyres_rear',
+    'engine', 'transmission', 'boost', 'brakediscs', 'brakes', 'suspension',
+    'interior', 'seats', 'steering_wheel', 'plate_front_rear', 'plate_base', 'plate_position', 'livery'
+  ]);
+  function pmStripCar(s, car, includeBody) {
+    if (car.kind !== 'car' || !car.v.modEdit) { toast('Select a parked garage car to strip.', 'warn'); return; }
+    const set = pmStore(s.file, car, true);
+    if (set.strip && !!set.strip.stripBody === !!includeBody) { delete set.strip; pmAfter(s, car); return; }
+    const words = car.v.mods?.words || [];
+    const gv = m3dFor('vehicle', car.model)?.garage || pmGarage()[car.model];
+    const SL = S.models3d?.manifest?.mod_slots || {};
+    const drop = [];
+    for (const w of words) {
+      if (PM_NEVER.has(w)) continue;
+      const slHash = gv?.mods?.[w]?.slot;
+      if (!slHash) continue;
+      const slName = SL[slHash] || gv?.slotNames?.[slHash] || '';
+      if (PM_STRIP_KEEP.has(slName) || slName.startsWith('respray_')) continue;
+      if (!includeBody && slName === 'bodyshell') continue;
+      drop.push(w);
+    }
+    for (const [slName, x] of Object.entries(car.v.mods?.slots || {})) {
+      if (!x?.part || PM_NEVER.has(x.part) || PM_STRIP_KEEP.has(slName) || slName.startsWith('respray_')) continue;
+      if (!includeBody && slName === 'bodyshell') continue;
+      if (!drop.includes(x.part)) drop.push(x.part);
+    }
+    const uniq = [...new Set(drop)];
+    if (!uniq.length) { toast('No removable body parts found on this car.', 'warn'); return; }
+    set.strip = {clean: true, strip: true, stripBody: !!includeBody, from: '', put: [], drop: uniq};
+    pmAfter(s, car);
   }
   // MY MODS: START FRESH. Every part word in a car's record that belongs to OTHER models in the 3D data and never to
   // this car's own model (its parts, configurations, or Save Garage's editor options) came from a merge: those are
@@ -12254,7 +12320,10 @@
     const chips = MM_CATS.map(([c, l]) => { const n = list.filter(p => inCat(p, c)).length; return n || c === 'on' ? `<button type="button" class="mm-cat${c === cat ? ' is-on' : ''}" data-act="pm-cat" data-cat="${c}" aria-pressed="${c === cat}">${esc(l)} <span>${n}</span></button>` : ''; }).join('');
     const onNow = list.filter(p => !p.combo && !p.perf && on(p));
     const editor = onNow.length ? `<section class="mm-edit"><h5 class="ga3-pgroup-h">${ic('check')}<span>On this car (${onNow.length}): open one to see and change its parts</span></h5>${onNow.map(p => mmPresetEditor(set, p)).join('')}</section>` : '';
-    return `${editor}<div class="mm-cats" role="group" aria-label="Kinds of looks">${chips}</div>
+    const stripBar = car.kind === 'car' ? `<div class="mm-cats" style="margin-bottom:.45rem" role="group" aria-label="Strip car">
+      <button type="button" class="mm-cat${set.strip && !set.strip.stripBody ? ' is-on' : ''}" data-act="pm-strip" aria-pressed="${!!(set.strip && !set.strip.stripBody)}" title="Remove all exterior body panels (bumpers, hood, doors, roof, spoiler, windows, etc.)">${ic('trash')}Strip car${set.strip && !set.strip.stripBody ? ` (${set.strip.drop.length})` : ''}</button>
+      <button type="button" class="mm-cat${set.strip?.stripBody ? ' is-on' : ''}" data-act="pm-strip-body" aria-pressed="${!!set.strip?.stripBody}" title="Also drop the main bodyshell part for a skeleton/floating look">${ic('trash')}Strip bodyshell${set.strip?.stripBody ? ` (${set.strip.drop.length})` : ''}</button></div>` : '';
+    return `${editor}${stripBar}<div class="mm-cats" role="group" aria-label="Kinds of looks">${chips}</div>
       ${shown.length ? `<ul class="mm-qgrid">${shown.map(p => { const o = on(p), m = X.byId.get(p.from);
         return `<li><button type="button" class="mm-qtile${o ? ' is-on' : ''}" data-act="pm-preset" data-id="${p.id}" aria-pressed="${o}" title="${esc(p.what + (o ? ' (on: click to take it off)' : ''))}">${gaArt(m) ? gaPicImg(m) : `<img class="ge-card-pic" data-pm-thumb="${p.from}:body:body" alt="" width="120" height="68">`}<b>${esc(p.name)}</b>${o ? '<i aria-hidden="true">✓</i>' : ''}</button></li>`; }).join('')}</ul>`
         : '<p class="ge-fine">Nothing on this car yet. Pick a look from All, or press 🎲 Randomize above the 3D view.</p>'}`;
@@ -12352,6 +12421,7 @@
     if (mode === 'liv') return pmLiveries(s, car, nm, true);
     if (mode === 'more') {
       const list = Object.entries(set).map(([k, m]) => m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
+        : m.strip ? `<li>${m.stripBody ? 'Strip bodyshell' : 'Strip car'}: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('restore')}Keep them</button></li>`
         : m.leftover ? `<li>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.saved ? `<li>Saved before: ${m.put?.length || 0} parts on, ${m.drop?.length || 0} off <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Undo</button></li>`
         : m.clean ? `<li>Start fresh: ${m.drop.length} parts from other cars come off${m.put?.length ? `, ${m.put.length} of its own back` : ''} when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
@@ -12459,6 +12529,33 @@
       const st = pmStore(s.file, car, true), e = st.leftover ||= {clean: true, leftover: true, from: '', put: [], drop: []};
       for (const w of (b.dataset.w || '').split(',')) if (/^[0-9a-f]{8}$/.test(w) && !e.drop.includes(w)) e.drop.push(w);
       pmAfter(s, car); return;
+    }
+    if (b.dataset.act === 'pm-strip') { pmStripCar(s, car, false); return; }
+    if (b.dataset.act === 'pm-strip-body') { pmStripCar(s, car, true); return; }
+    if (b.dataset.act === 'pm-save-look') {
+      const src = geSrc(s, car), cfg = src?.gv?.configs?.[src.cfg];
+      if (!car || car.kind !== 'car' || !car.v?.key || !cfg?.parts?.length) return;
+      const g = gaDraft(s.file), set = (g.myModSwaps ||= {})[car.v.key] ||= {};
+      if (set.lookConfig?.cfg === src.cfg) {
+        delete set.lookConfig;
+        if (!Object.keys(set).length) delete g.myModSwaps[car.v.key];
+        gaTidy(s.file); renderPending(); geRefresh();
+        toast(`Cleared staged Look ${src.cfg}.`);
+        return;
+      }
+      const target = [...new Set([...(cfg.parts || []), ...(cfg.implied || [])])].filter(w => /^[0-9a-f]{8}$/.test(w));
+      const targetSet = new Set(target);
+      const allCfg = new Set();
+      for (const c of Object.values(src.gv.configs || {})) { for (const w of c.parts || []) allCfg.add(w); for (const w of c.implied || []) allCfg.add(w); }
+      const cur = car.v.mods?.words || [], curSet = new Set(cur);
+      const put = target.filter(w => !curSet.has(w));
+      const drop = cur.filter(w => allCfg.has(w) && !targetSet.has(w));
+      if (!put.length && !drop.length) { toast(`This vehicle already has Game configuration ${src.cfg}’s parts.`); return; }
+      g.experimental = true;
+      set.lookConfig = {from: car.model, cfg: src.cfg, put, drop};
+      gaTidy(s.file); renderPending(); geRefresh();
+      toast(`Staged Game configuration ${src.cfg} (+${put.length} / -${drop.length} parts). Click Save edits to write it.`);
+      return;
     }
     if (b.dataset.act === 'pm-leftovers') { pmLeftoversAll(s); return; }
     if (b.dataset.act === 'pm-cleanall') { if (confirm('My Mods: take every part from other cars off ALL your cars, and clear every pick waiting to be saved?')) pmCleanAll(s); return; }
@@ -12623,7 +12720,9 @@
     if (src.wait || src.none) return;
     const slots = geSlots(s.file, car.model) || [];
     const view = geView(s.file, car, slots), foreign = geForeign(s.file, car);
-    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${JSON.stringify(pmList(s.file, car))}|${q}`;
+    const stStrip = pmStore(s.file, car).strip;
+    const stripKey = stStrip ? `${stStrip.stripBody ? 'b' : 'p'}:${stStrip.drop.length}` : '';
+    const q = m3dQuality(), key = `${car.id}|${src.cfg}:${JSON.stringify(view)}:${JSON.stringify(pmList(s.file, car))}:${stripKey}|${q}`;
     if (key === GE.key || key === GE.fail || GE.busy) return;   // a failed load waits for Load or another car: no retry loop
     geLoad(car, src, view, key, q, foreign);
   }
@@ -16362,15 +16461,15 @@
     ['Change a car: plate, upgrades, remove or replace', [W_EDIT, W_GA, 'Your garages'], 'customize customise plate licence license turbo nitrous transmission upgrade remove replace delete car', {tab: 'garage', ga: 'mine', find: 'Change this car'}],
     ['Add a car to a free spot', [W_EDIT, W_GA, 'Your garages'], 'empty spot free spot park add car here', {tab: 'garage', ga: 'mine', find: 'Add a car here'}],
     ['Mod shop', [W_EDIT, W_GA], 'mods livery underglow neon wheels rims spoiler bumper tint paint plate tuning', {tab: 'garage', ga: 'studio'}],
-    ['Add a car', [W_EDIT, W_GA], 'add car vehicle new spawn', {tab: 'garage', ga: 'add'}],
+    ['Add a car', [W_EDIT, W_GA], 'add car vehicle new spawn hauners ridgway', {tab: 'garage', ga: 'add'}],
     ['Police & emergency', [W_EDIT, W_GA], 'police cop vcpd sheriff fire ems ambulance lights siren unmarked police spec montagne riot', {tab: 'garage', ga: 'police'}],
-    ['Edition & Special', [W_EDIT, W_GA], 'edition standout special planes helicopters tank rhino lazer caracara', {tab: 'garage', ga: 'special'}],
+    ['Edition & Special', [W_EDIT, W_GA], 'edition standout special planes helicopters tank rhino lazer caracara hauners ridgway', {tab: 'garage', ga: 'special'}],
     ['Standout vehicles', [W_EDIT, W_GA, 'Edition & Special'], 'standout unique', {tab: 'garage', ga: 'special', find: 'Standout vehicles'}],
     ['Game configuration looks', [W_EDIT, W_GA, 'Edition & Special'], 'widebody comet config hardtop elegy dubsta', {tab: 'garage', ga: 'special', find: 'Game configuration looks'}],
     ['More standouts from the game’s data', [W_EDIT, W_GA, 'Edition & Special'], 'standout game data bret rebel', {tab: 'garage', ga: 'special', find: 'More standouts from the game’s data'}],
     ['Aircraft standouts', [W_EDIT, W_GA, 'Edition & Special'], 'standout aircraft plane helicopter shamal maverick mallard scooterbrothers', {tab: 'garage', ga: 'special', find: 'Aircraft standouts'}],
     ['Mission versions', [W_EDIT, W_GA, 'Edition & Special'], 'mission version rally sugoi bison reclaimer tow boomazoom', {tab: 'garage', ga: 'special', find: 'Mission versions'}],
-    ['Special vehicles', [W_EDIT, W_GA, 'Edition & Special'], 'planes helicopters tank aircraft', {tab: 'garage', ga: 'special', find: 'Special vehicles'}],
+    ['Special vehicles', [W_EDIT, W_GA, 'Edition & Special'], 'planes helicopters tank aircraft hauners ridgway', {tab: 'garage', ga: 'special', find: 'Special vehicles'}],
     ['Garages and properties', [W_EDIT, W_GA], 'property safehouse garage own buy', {tab: 'garage', ga: 'props'}],
     ['Experimental', [W_EDIT, W_GA], 'experimental switch untested story safehouses impound lots garages never on sale cars without a record mods liveries', {tab: 'garage', find: 'Experimental'}],
     ['Stats', [W_EDIT], 'statistics progress records', {tab: 'stats'}],
@@ -18310,6 +18409,26 @@
       if (a === 'ga-siren-reset') { delete g.sirens[b.dataset.key]; gaTidy(s.file); gaRender(); return; }
       if (a === 'ga-owner-reset') { delete g.owners[b.dataset.key]; gaTidy(s.file); gaRender(); return; }
       if (a === 'ga-gfilter') { S.ga.garageKey = b.dataset.key || ''; gaRender(); return; }
+      if (a === 'ga-recall-stray') {
+        const G = S.garage[s.file], X = gaIndex(G);
+        const plan = gaPlan(s.file);
+        const placed = new Set([...plan.spots.values()].filter(o => o.car?.v).map(o => o.car.v));
+        const loose = (G.vehicles || []).filter(v => !placed.has(v));
+        let n = 0;
+        for (const v of loose) {
+          if (v.where === 'storage' && v.storage !== 'pool' && !v.tracked) {
+            const rid = gaLooseId(v);
+            if (rid && !g.remove[rid]) {
+              const m = X.byId.get(v.model);
+              g.remove[rid] = {ident: rid, label: m?.label || v.label || v.model, from: gaLooseWhere(v)};
+              n++;
+            }
+          }
+        }
+        gaTidy(s.file); renderPending(); gaRender();
+        toast(n ? `Staged recall of ${n} extra personal ${n === 1 ? 'car' : 'cars'}. Click Save edits to apply.` : 'No extra untracked personal cars to recall.');
+        return;
+      }
       if (a === 'ga-lfilter') { S.ga.looseFilter = b.dataset.filter || ''; gaRender(); return; }
       if (a === 'ga-pfilter') { S.ga.propFilter = b.dataset.filter || 'all'; gaRender(); return; }
       if (a === 'ga-standout-room') {          // #186: a car picked in a standard garage's spot moves, so a standout fits
@@ -18353,8 +18472,10 @@
       }
       if (a === 'ga-up-car-all' || a === 'ga-up-car-clear') {
         const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
-        if (a === 'ga-up-car-all' && v?.upgrades?.canAdd?.length) g.upgrades[k] = [...v.upgrades.canAdd];
-        else delete g.upgrades[k];
+        if (a === 'ga-up-car-all') {
+          const core = (v?.upgrades?.canAdd || []).filter(id => GA_CORE_UPS.has(id));
+          if (core.length) g.upgrades[k] = [...new Set([...(g.upgrades[k] || []), ...core])];
+        } else delete g.upgrades[k];
         gaTidy(s.file); gaRender();
         return;
       }
@@ -18395,8 +18516,10 @@
         for (const o of plan.spots.values()) {
           const v = o.car?.v;
           if (!v || !v.upgradeEdit || !v.key || g.remove[o.id] || g.replace[o.id]) continue;
-          if (a === 'ga-up-all' && v.upgrades?.canAdd?.length) g.upgrades[v.key] = [...v.upgrades.canAdd];
-          else if (a === 'ga-up-clear') delete g.upgrades[v.key];
+          if (a === 'ga-up-all') {
+            const core = (v.upgrades?.canAdd || []).filter(id => GA_CORE_UPS.has(id));
+            if (core.length) g.upgrades[v.key] = [...new Set([...(g.upgrades[v.key] || []), ...core])];
+          } else if (a === 'ga-up-clear') delete g.upgrades[v.key];
         }
         gaTidy(s.file); gaRender();
         return;
@@ -18433,6 +18556,24 @@
           S.ga.sub = 'add'; }
         gaRender();
         if (!on) { $('#ga-replace-bar')?.scrollIntoView({block: 'center', behavior: motionOK() ? 'smooth' : 'auto'}); $('#ga-q')?.focus({preventScroll: true}); }
+        return;
+      }
+      if (a === 'ga-sb-add') {
+        const s = slotOf(S.slot); if (!s) return;
+        const box = $('#ga-sb-box'); if (!box) return;
+        const model = box.querySelector('[data-ga-sb-model]')?.value;
+        const slotModel = box.querySelector('[data-ga-sb-slot]')?.value;
+        const excl = !!box.querySelector('[data-ga-sb-excl]')?.checked;
+        const armed = !!box.querySelector('[data-ga-sb-armed]')?.checked;
+        const G = S.garage[s.file], m = G ? gaIndex(G).byId.get(model) : null;
+        if (!m || !slotModel) return;
+        const g = gaDraft(s.file);
+        g.experimental = true;
+        const plan = gaPlan(s.file);
+        const spot = excl ? 'exclusive' : (gaTarget(s.file, plan) || gaSpotFor(s.file, plan)?.id || 'exclusive');
+        gaPut(g, {model, spot, record: 'donor', slotModel, ...(armed && m.armed ? {armed: true} : {})});
+        gaTidy(s.file); renderPending(); gaRender(true);
+        toast(`Added ${m.label || m.name} to ScooterBrothers (as ${gaIndex(G).byId.get(slotModel)?.label || slotModel}${excl ? ', delivery-only' : ''}).`);
         return;
       }
       if (a === 'ga-repl-cancel') {
@@ -18945,6 +19086,19 @@
       }, 160);
     }
     if (el.dataset.gaPlate !== undefined || el.dataset.gaPickPlate !== undefined) gaPlateInput(el, true, e.isComposing, e.inputType);
+    if (el.dataset.gaSbQ !== undefined) {
+      const q = el.value.trim().toLowerCase(), sel = $('#ga-sb-box [data-ga-sb-model]');
+      if (sel) {
+        let first = null;
+        for (const opt of sel.options) {
+          const hit = !q || opt.textContent.toLowerCase().includes(q);
+          opt.hidden = !hit;
+          if (hit && !first) first = opt;
+        }
+        if (first && sel.selectedOptions[0]?.hidden) sel.value = first.value;
+      }
+      return;
+    }
     if (el.dataset.gaQ !== undefined) {
       S.ga.q = el.value; S.ga.limit = GA_PAGE;
       clearTimeout(S.gaT);
