@@ -298,6 +298,7 @@ the map, and picked up then they count as duplicates: Don't Touch My Deck stayed
 items themselves are not PS5-tested), high for the experimental ones. Keep the backup.
 """
 import collections
+import functools
 
 import featurelib as fl
 import carddata
@@ -831,11 +832,12 @@ def _universe(cat, tabs=None):
     raise fl.FeatureError('unknown_category')
 
 
+@functools.lru_cache(maxsize=1)
 def _known_sets():
-    u = (set(HOOPS) | set(AHOL) | set(FLAMINGOS.values()) | set(MAGAZINES.values()) | set(MAGAZINE_UNNAMED.values()) |
-         set(MAGAZINE_PROBABLE) | set(BOOKSWAPS.values()) | set(WATCHES.values()) | set(MAGSTYLES.values()) |
-         set(WYMAN.values()) | set(SCAN146) | set(KENTON_TREASURES) | set(WYMAN_SHELLS_ALL))
-    i = set(CARDS) | set(DOUBLOONS_OCIO) | set(GOLD_DOUBLOONS) | set(INF303)
+    u = frozenset(HOOPS) | frozenset(AHOL) | frozenset(FLAMINGOS.values()) | frozenset(MAGAZINES.values()) | frozenset(MAGAZINE_UNNAMED.values()) | \
+        frozenset(MAGAZINE_PROBABLE) | frozenset(BOOKSWAPS.values()) | frozenset(WATCHES.values()) | frozenset(MAGSTYLES.values()) | \
+        frozenset(WYMAN.values()) | frozenset(SCAN146) | frozenset(KENTON_TREASURES) | frozenset(WYMAN_SHELLS_ALL)
+    i = frozenset(CARDS) | frozenset(DOUBLOONS_OCIO) | frozenset(GOLD_DOUBLOONS) | frozenset(INF303)
     return u, i
 
 

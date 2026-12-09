@@ -340,11 +340,16 @@ class _State:
                 if base is not None:
                     break
             r, ks, base = best
-            self.guns[w] = {'row': ('old', r['guid']), 'kits': {k['item'] for k in ks},
-                            'base': ('old', base['guid']) if base else None,
-                            'parts': {c['item'] for c in self.kids[base['guid']]} if base else set(),
-                            'fitted': {c['slot'] for c in self.kids[base['guid']] if self.eq.get(c['guid']) is True} if base else set(),
-                            'kitInUse': any(self.eq.get(k['guid']) is True for k in ks)}
+            self.guns[w] = {
+                'row': ('old', r['guid']), 'kits': {k['item'] for k in ks},
+                'kit_rows': {k['item']: ('old', k['guid']) for k in ks},
+                'kit_parts': {k['item']: {c['item'] for c in self.kids[k['guid']]} for k in ks},
+                'kit_fitted': {k['item']: {c['slot'] for c in self.kids[k['guid']] if self.eq.get(c['guid']) is True} for k in ks},
+                'base': ('old', base['guid']) if base else None,
+                'parts': {c['item'] for c in self.kids[base['guid']]} if base else set(),
+                'fitted': {c['slot'] for c in self.kids[base['guid']] if self.eq.get(c['guid']) is True} if base else set(),
+                'kitInUse': any(self.eq.get(k['guid']) is True for k in ks),
+            }
 
 
 # ---------------------------------------------------------------- the choice
@@ -360,16 +365,20 @@ def _what(item, gun=None):
     return out
 
 
-def _choice(choice):
-    """[(who, item, gun or None)] from {'add': [{'owner', 'item', 'gun'}]}, each once, in the order given."""
+def _choice_full(choice):
+    """[(who, item, gun or None, kit or None, force)] from {'add': [{'owner', 'item', 'gun', 'kit'?, 'force'?}]}."""
     if not isinstance(choice, dict) or set(choice) - {'add'} or not isinstance(choice.get('add', []), list):
         raise fl.FeatureError('bad_request')
     out, seen = [], set()
     for e in choice.get('add') or []:
-        if not isinstance(e, dict) or set(e) - {'owner', 'item', 'gun'} or e.get('owner') not in NTH:
+        if not isinstance(e, dict) or set(e) - {'owner', 'item', 'gun', 'kit', 'force'} or e.get('owner') not in NTH:
             raise fl.FeatureError('bad_request')
         who, item = e['owner'], _hex(e.get('item'))
         gun = _hex(e['gun']) if e.get('gun') is not None else None
+        kit = _hex(e['kit']) if e.get('kit') is not None else None
+        force = bool(e.get('force', False))
+        if 'force' in e and not isinstance(e['force'], bool):
+            raise fl.FeatureError('bad_request')
         c = ITEMS.get(item)
         if c is None:
             raise fl.FeatureError('not_offered', 'Item %s is not in the catalogue' % _what(item))
@@ -380,14 +389,21 @@ def _choice(choice):
                 gun = _h(c['g'][0])
             if gun is None:
                 raise fl.FeatureError('bad_request')
-            if '%08x' % gun not in c['g']:
+            if '%08x' % gun not in c['g'] and not (force and c['k'] in PART_KINDS):
                 raise fl.FeatureError('not_offered', "Item %s doesn't fit that gun" % _what(item, gun))
-        elif gun is not None:
+            if kit is not None and (c['k'] not in PART_KINDS or ITEMS.get(kit, {}).get('k') != 'weapon_kit'):
+                raise fl.FeatureError('bad_request')
+        elif gun is not None or kit is not None:
             raise fl.FeatureError('bad_request')
-        if (who, item, gun) not in seen:
-            seen.add((who, item, gun))
-            out.append((who, item, gun))
+        if (who, item, gun, kit) not in seen:
+            seen.add((who, item, gun, kit))
+            out.append((who, item, gun, kit, force))
     return out
+
+
+def _choice(choice):
+    """[(who, item, gun or None)] from {'add': [{'owner', 'item', 'gun'}]}, each once, in the order given."""
+    return [(w, i, g) for w, i, g, _, _ in _choice_full(choice)]
 
 
 # ---------------------------------------------------------------- planning
@@ -425,16 +441,23 @@ class _Plan:
         row = self.add(3, w, UNOWNED if thrown else OWNED, ('old', st.view['container']), extra={
             guns.DAMAGE: 0, guns.ATTACH: M32, guns.X73: 0, guns.LOCATIONS: inv_id if thrown else 0,
             guns.SOURCES: 0 if thrown else inv_id, guns.FAVOURITE: True, guns.X08: True, guns.X59: False})
-        info = {'row': row, 'kits': set(), 'base': None, 'parts': set(), 'fitted': set(), 'kitInUse': False}
+        info = {'row': row, 'kits': set(), 'kit_rows': {}, 'kit_parts': {}, 'kit_fitted': {},
+                'base': None, 'parts': set(), 'fitted': set(), 'kitInUse': False}
         if g.get('kit'):
             kit = _h(g['kit'])
             info['base'] = self.add(1, kit, _h(g['ks']), row, eq=bool(g['keq']))
             info['kits'].add(kit)
+            info['kit_rows'][kit] = info['base']
+            info['kit_parts'][kit] = set()
+            info['kit_fitted'][kit] = set()
             info['kitInUse'] = bool(g['keq'])
             for part, slot in g['p']:
-                self.add(1, _h(part), _h(slot), info['base'], eq=True)
-                info['parts'].add(_h(part))
-                info['fitted'].add(_h(slot))
+                ph, sh = _h(part), _h(slot)
+                self.add(1, ph, sh, info['base'], eq=True)
+                info['parts'].add(ph)
+                info['fitted'].add(sh)
+                info['kit_parts'][kit].add(ph)
+                info['kit_fitted'][kit].add(sh)
         if thrown and g.get('ammo'):
             self.add(1, _h(g['ammo'][0]), AMMO_SLOT, ('old', st.view['root']), qty=int(g['ammo'][1]))
         self.new_guns[w] = info
@@ -454,26 +477,50 @@ class _Plan:
             eq = not info['kitInUse']
             info['base'] = self.add(1, k, slot, info['row'], eq=eq)
             info['kitInUse'] = info['kitInUse'] or eq
+            info.setdefault('kit_rows', {})[k] = info['base']
+            info.setdefault('kit_parts', {})[k] = set()
+            info.setdefault('kit_fitted', {})[k] = set()
             for part, pslot in (GUNS.get(w) or {}).get('p', []):
-                self.add(1, _h(part), _h(pslot), info['base'], eq=True)
-                info['parts'].add(_h(part))
-                info['fitted'].add(_h(pslot))
-        else:                                                    # an edition: owned, not in use
-            self.add(1, k, slot, info['row'])
+                ph, sh = _h(part), _h(pslot)
+                self.add(1, ph, sh, info['base'], eq=True)
+                info['parts'].add(ph)
+                info['fitted'].add(sh)
+                info['kit_parts'][k].add(ph)
+                info['kit_fitted'][k].add(sh)
+        else:                                                    # an edition / standout / variant kit: owned, not in use
+            kref = self.add(1, k, slot, info['row'])
+            info.setdefault('kit_rows', {})[k] = kref
+            info.setdefault('kit_parts', {}).setdefault(k, set())
+            info.setdefault('kit_fitted', {}).setdefault(k, set())
             self.compendium.append(k)
         info['kits'].add(k)
         return 'add'
 
-    def part(self, x, w):
+    def part(self, x, w, kit=None):
         c, info = ITEMS[x], self.gun(w)
         if info is None:
             raise fl.FeatureError('gun_not_owned')
+        slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
+        if kit is not None:
+            parent = (info.get('kit_rows') or {}).get(kit)
+            if parent is None:
+                self.left_out.append((x, w))
+                return 'no_base_kit'
+            kparts = info.setdefault('kit_parts', {}).setdefault(kit, set())
+            kfit = info.setdefault('kit_fitted', {}).setdefault(kit, set())
+            if x in kparts:
+                return 'has'
+            fit = slot not in kfit
+            self.add(1, x, slot, parent, eq=fit)
+            kparts.add(x)
+            if fit:
+                kfit.add(slot)
+            return 'add'
         if info['base'] is None:                                 # 1.52.1: left out, not refused (see NO STANDARD KIT)
             self.left_out.append((x, w))
             return 'no_base_kit'
         if x in info['parts']:
             return 'has'
-        slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
         fit = slot not in info['fitted']                         # ONE FITTED PER SLOT: the first part in a slot with
         self.add(1, x, slot, info['base'], eq=fit)               # nothing fitted is fitted, as the game fits a part you buy
         info['parts'].add(x)
@@ -492,14 +539,14 @@ class _Plan:
         self.new_items.add(x)
         return 'add'
 
-    def entry(self, item, gun):
+    def entry(self, item, gun, kit=None):
         k = ITEMS[item]['k']
         if k == 'weapon':
             return self.weapon(item)
         if k == 'weapon_kit':
             return self.kit(item, gun)
         if k in PART_KINDS:
-            return self.part(item, gun)
+            return self.part(item, gun, kit=kit)
         return self.wear(item)
 
 
@@ -509,16 +556,18 @@ def _plans(t, entries, strict=True):
     order = sorted(range(len(entries)), key=lambda i: (ORDER.get(ITEMS[entries[i][1]]['k'], 3), i))
     plans, results = {}, {}
     for i in order:
-        who, item, gun = entries[i]
+        e = entries[i]
+        who, item, gun = e[0], e[1], e[2]
+        kit = e[3] if len(e) >= 4 else None
         if who not in plans:
             plans[who] = _Plan(who, _State(invs[NTH[who]], who))
         p = plans[who]
         try:
-            r = p.entry(item, gun)
-        except fl.FeatureError as e:
+            r = p.entry(item, gun, kit=kit)
+        except fl.FeatureError as err:
             if strict:
                 raise
-            r = str(e)
+            r = str(err)
         results[i] = r
         if r == 'add':
             p.done[ITEMS[item]['k']] += 1
@@ -530,8 +579,8 @@ def _plans(t, entries, strict=True):
 def classify(b, choice):
     """What applying `choice` to save `b` would do with each entry ('add', 'has' or a refusal code), nothing written
     (copyedits.py keeps the entries another save can take)."""
-    entries = _choice(choice)
-    return entries, _plans(fl.Save(b).text(SEC), entries, strict=False)[1]
+    entries = _choice_full(choice)
+    return [(w, i, g) for w, i, g, _, _ in entries], _plans(fl.Save(b).text(SEC), entries, strict=False)[1]
 
 
 # ---------------------------------------------------------------- writing
@@ -692,9 +741,8 @@ def _verify(old_inv, new_inv, who, values, new_parents, new_items, history, plan
 
 
 def apply(b, choice):
-    """choice: {'add': [{'owner': 'lucia' | 'jason', 'item': '<8 hex>', 'gun': '<8 hex>'}]} ('gun' for parts, camos,
-    finishes and kits that fit several guns) -> (new bytes, log). What a character has already is skipped."""
-    entries = _choice(choice)
+    """choice: {'add': [{'owner': 'lucia' | 'jason', 'item': '<8 hex>', 'gun': '<8 hex>', 'kit'?: '<8 hex>', 'force'?: bool}]} -> (new bytes, log). What a character has already is skipped."""
+    entries = _choice_full(choice)
     if not entries:
         return b, []
     s = fl.Save(b)

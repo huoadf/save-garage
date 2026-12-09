@@ -5327,3 +5327,6 @@ input.gtr-val[type="number"] { width: 92px; min-width: 0; max-width: 92px; flex:
 .review li .rev-x:hover { color: #ff6b8b; border-color: rgba(255, 107, 139, .55); background: rgba(255, 107, 139, .12); }
 .gtr-comm-name { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
 .w3e-tile, .ga-vcard:not(.is-open), .ga-mcard, .ga-ed-list > li { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.mm-card .mm-cats { position: static; background: transparent; padding: 0; }
+.mm-cat code { font-size: .7rem; opacity: .65; margin-inline-start: .2rem; }
+.mm-try-row select { flex: 1; min-width: 0; }

@@ -36,9 +36,10 @@ How money is stored (each part checked on a real PS5, November 2026):
   shared by both protagonists: its ledger is one running balance, so the mirror is the last entry of either of them.
   A protagonist's stats rows are found by their owner, never by their value: Lucia and Jason can hold the same amount.
 """
-import json, struct, uuid
+import collections, functools, json, struct, threading, uuid
 
 
+@functools.lru_cache(maxsize=16384)
 def joaat(name):
     h = 0
     for c in name.encode():
@@ -191,7 +192,19 @@ class SaveError(Exception):
     pass
 
 
+_LOAD_CACHE = collections.OrderedDict()
+_LOAD_LOCK = threading.Lock()
+_LOAD_MAX = 4
+
+
 def _load(b):
+    if isinstance(b, bytes):
+        with _LOAD_LOCK:
+            hit = _LOAD_CACHE.get(b)
+            if hit is not None:
+                _LOAD_CACHE.move_to_end(b)
+                ents_t, secs_t, gaps_t, head, tail = hit
+                return [list(e) for e in ents_t], list(secs_t), list(gaps_t), head, tail
     if b[:4] != b'JSAV':
         raise SaveError('not_jsav')
     n = sum(struct.unpack_from('<II', b, 8))
@@ -199,7 +212,14 @@ def _load(b):
     secs = [b[e[3]:e[3] + e[4]] for e in ents]
     gaps = [b[ents[i][3] + ents[i][4]:ents[i + 1][3]] for i in range(n - 1)]
     end = ents[-1][3] + ents[-1][4]
-    return ents, secs, gaps, b[:ents[0][3]], b[end:end + 4]
+    head, tail = b[:ents[0][3]], b[end:end + 4]
+    if isinstance(b, bytes):
+        with _LOAD_LOCK:
+            _LOAD_CACHE[b] = (tuple(tuple(e) for e in ents), tuple(secs), tuple(gaps), head, tail)
+            _LOAD_CACHE.move_to_end(b)
+            if len(_LOAD_CACHE) > _LOAD_MAX:
+                _LOAD_CACHE.popitem(last=False)
+    return ents, secs, gaps, head, tail
 
 
 def jsav_padding(body_end):

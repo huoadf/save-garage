@@ -9,11 +9,13 @@ as the game wrote them:
 
 Keys are written as "$0x<joaat of the exact-case name>"; key() builds them from readable names.
 """
+import collections
 import json
 import os
 import re
 import struct
 import sys
+import threading
 
 try:                                   # inside the app the engine modules are importable directly
     import money
@@ -184,26 +186,52 @@ def value_end(t, i):
     return j
 
 
+_MEM_CACHE = collections.OrderedDict()
+_MEM_LOCK = threading.Lock()
+_MEM_SECS = 6
+
+
 def members(t, i):
     """[(key, value_start, value_end)] of the object starting at t[i] == '{'."""
+    is_b = isinstance(t, bytes)
+    if is_b:
+        with _MEM_LOCK:
+            sec = _MEM_CACHE.get(t)
+            if sec is not None:
+                _MEM_CACHE.move_to_end(t)
+                hit = sec.get(i)
+                if hit is not None:
+                    return list(hit)
     if t[i] != ord('{'):
         raise FeatureError('layout_changed')
     out = []
-    i += 1
-    if t[i] == ord('}'):
+    pos = i + 1
+    if t[pos] == ord('}'):
         return out
     while True:
-        if t[i] != _Q:
+        if t[pos] != _Q:
             raise FeatureError('layout_changed')
-        ke = _string_end(t, i)
+        ke = _string_end(t, pos)
         if t[ke] != ord(':'):
             raise FeatureError('layout_changed')
         vs = ke + 1
         ve = value_end(t, vs)
-        out.append((t[i + 1:ke - 1].decode(), vs, ve))
+        out.append((t[pos + 1:ke - 1].decode(), vs, ve))
         if t[ve] == ord(','):
-            i = ve + 1
+            pos = ve + 1
         elif t[ve] == ord('}'):
+            if is_b:
+                with _MEM_LOCK:
+                    sec = _MEM_CACHE.get(t)
+                    if sec is None:
+                        sec = {}
+                        _MEM_CACHE[t] = sec
+                        if len(_MEM_CACHE) > _MEM_SECS:
+                            _MEM_CACHE.popitem(last=False)
+                    else:
+                        _MEM_CACHE.move_to_end(t)
+                    if len(sec) < 8192:
+                        sec[i] = tuple(out)
             return out
         else:
             raise FeatureError('layout_changed')

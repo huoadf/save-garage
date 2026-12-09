@@ -932,7 +932,7 @@
     slot: null, tab: 'overview', detail: {}, stats: {}, comp: {}, trophies: {}, world: {}, sd: {}, stuntSel: {}, stuntKeys: {}, drafts: {}, sig: '', deleted: false, reviewOpen: false,
     preview: {}, compExp: {}, keep: (() => { try { return JSON.parse(localStorage.getItem(KEEP_KEY)) || {}; } catch { return {}; } })(), items: {}, catalog: null, garments: null, outfitArt: null,
     gunsExp: null,
-    wd: {who: 'lucia', sub: 'clothing', cat: 'tops', gearCat: 'weapons', q: '', gun: null, partKind: '', game: false, story: false, watch: false, view: 'grid', ofQ: '', ofFilter: 'all', ofOpen: {}, limit: 120},
+    wd: {who: 'lucia', sub: 'clothing', cat: 'tops', gearCat: 'weapons', q: '', gun: null, partKind: '', kitTarget: '', crossGun: false, game: false, story: false, watch: false, view: 'grid', ofQ: '', ofFilter: 'all', ofOpen: {}, limit: 120},
     garage: {}, ga: {q: '', cls: '', seen: false, view: 'grid', limit: 60, exp: null, target: null, replaceFor: null, moveFor: '', open: {},
                      sub: 'mine', mineQ: '', garageKey: '', looseFilter: '', propFilter: 'all',
                      pol: {group: '', sel: null, want: false, tier: null, lights: false, cfg: {}, paint: {}, garage: '', spot: '', owner: ''},
@@ -3257,7 +3257,7 @@
     const a = s.applied || {};
     if (a.outfitEditor) d.outfitEditor = JSON.parse(JSON.stringify(a.outfitEditor));
     for (const [who, v] of Object.entries(a.equip || {})) if (v && typeof v === 'object') d.equip[who] = JSON.parse(JSON.stringify(v));
-    for (const p of a.items?.add || []) d.items[wdKey(p.owner, p.item, p.gun)] = p;
+    for (const p of a.items?.add || []) d.items[wdKey(p.owner, p.item, p.gun, p.kit)] = p;
     for (const p of a.removeItems?.remove || []) d.removeItems[`${p.owner}:${p.item}`] = p;
     if (a.gunGear && typeof a.gunGear === 'object') d.gunGear = {remove: Object.fromEntries((a.gunGear.remove || []).map(p => [ggRmKey(p), p])),
       use: Object.fromEntries((a.gunGear.use || []).map(p => [ggRmKey(p), p])),
@@ -4298,7 +4298,7 @@
   new MutationObserver(() => gnlLoad()).observe(document.documentElement, {attributes: true, attributeFilter: ['lang']});
   setTimeout(gnlLoad, 0);
   let GMX = null;                                // /api/garments (names, slots, PS5 visual notes)
-  const wdKey = (who, id, gun) => `${who}|${id}|${gun || ''}`;
+  const wdKey = (who, id, gun, kit = '') => `${who}|${id}|${gun || ''}${kit ? '@' + kit : ''}`;
   const whoName = who => who === 'jason' ? 'Jason' : 'Lucia';
 
   // Garments metadata (GET /api/garments: names, slots, PS5 visual notes)
@@ -6171,15 +6171,53 @@
     for (const id of gunPicksOf(draftOf(file).guns, who)) out.add(id);
     return out;
   }
+  // all variant/standout kits currently owned on `gun` or staged in this edit (for forcing attachments onto a standout gun)
+  function wdTargetKits(file, who, gun) {
+    if (!file || !gun) return [];
+    const out = new Map(), d = draftOf(file), c = wdChar(file, who), gg = S.items[file]?.gunGear?.[who]?.guns || {};
+    const addKit = (id, name, note = '') => {
+      if (!id || WDX?.byId.get(id)?.b) return;
+      const e = WDX?.byId.get(id);
+      if (!out.has(id)) out.set(id, {id, name: name || e?.name || ('0x' + id.toUpperCase()), note});
+    };
+    for (const x of Object.values(gg)) if (x.weapon === gun) for (const k of x.kits || []) if (!k.standard)
+      addKit(k.item, k.name, [k.equipped ? 'In use' : '', k.award ? 'Standout / Found' : 'Variant'].filter(Boolean).join(' · '));
+    for (const kh of c?.guns?.[gun]?.kits || []) addKit(kh, '', 'Owned');
+    for (const p of Object.values(d.items || {})) if (p.owner === who && p.gun === gun && WDX?.byId.get(p.item)?.k === 'weapon_kit')
+      addKit(p.item, '', 'Staged');
+    const soList = S.guns[file]?.standout?.weapons || [];
+    for (const sid of standoutPicks(d.guns)) {
+      const w = soList.find(x => x.id === sid && x.gun === gun);
+      if (w) addKit(sid, w.label, 'Staged Standout');
+    }
+    return [...out.values()];
+  }
   // gear one gun can still take: its parts, camos, finishes and editions; the base kit only while the gun lacks one
-  function wdGear(file, who, gun) {
+  function wdGear(file, who, gun, kitTarget = S.wd.kitTarget || '', crossGun = !!S.wd.crossGun) {
     const c = wdChar(file, who), have = c?.guns?.[gun], rec = WDX.guns[gun] || {};
     const factory = new Set((rec.p || []).map(p => p[0]));
-    return (WDX.fits[gun] || []).filter(e => {
+    if (kitTarget) {
+      const gg = S.items[file]?.gunGear?.[who]?.guns || {};
+      const kParts = new Set();
+      for (const x of Object.values(gg)) if (x.weapon === gun) {
+        const kr = (x.kits || []).find(k => k.item === kitTarget);
+        if (kr) for (const p of kr.parts || []) kParts.add(p.item);
+      }
+      const own = (WDX.fits[gun] || []).filter(e => WD_PART.includes(e.k) && !kParts.has(e.id));
+      if (!crossGun) return own;
+      const seen = new Set(own.map(e => e.id)), extra = [];
+      for (const e of WDX.byCat.gear || []) if (e.k === 'attachment' && !seen.has(e.id) && !kParts.has(e.id)) { seen.add(e.id); extra.push({...e, _cross: true}); }
+      return [...own, ...extra];
+    }
+    const own = (WDX.fits[gun] || []).filter(e => {
       if (!have) return !(e.b || factory.has(e.id));        // a gun being added comes with its kit and default parts
       if (e.k === 'weapon_kit') return e.b ? !have.base && !have.kits.includes(e.id) : !have.kits.includes(e.id);
       return !have.parts.includes(e.id) && !(!have.base && factory.has(e.id));
     });
+    if (!crossGun) return own;
+    const seen = new Set(own.map(e => e.id)), extra = [], haveParts = new Set(have?.parts || []);
+    for (const e of WDX.byCat.gear || []) if (e.k === 'attachment' && !seen.has(e.id) && !haveParts.has(e.id)) { seen.add(e.id); extra.push({...e, _cross: true}); }
+    return [...own, ...extra];
   }
   // the items a category offers this character, without what it has already
   function wdOffered(file, who, cat, gun) {
@@ -6199,8 +6237,11 @@
   function wdFiltered(file, who, cat, gun) {
     const words = S.wd.q.toLowerCase().split(/\s+/).filter(Boolean);
     let list = wdOffered(file, who, cat, gun);
-    if (cat === 'gear' && S.wd.partKind) list = list.filter(e => e.k === S.wd.partKind);
-    if (S.wd.game) list = list.filter(e => e.tg[0] === 'game' || wdVariant(e));
+    if (cat === 'gear' && S.wd.partKind) {
+      if (S.wd.partKind === 'anycamo') list = list.filter(e => e.tg.includes('anycamo'));
+      else list = list.filter(e => e.k === S.wd.partKind);
+    }
+    if (S.wd.game) list = list.filter(e => e._cross || e.tg[0] === 'game' || wdVariant(e));
     if (!words.length) return list;
     const m = window.SGSearch?.compile(S.wd.q);              // forgiving: plurals, accents, any order (ui/garmentsearch.js)
     return m ? list.filter(e => m.test(e.hay ||= SGSearch.prep(e.text))) : list.filter(e => words.every(w => e.text.includes(w)));
@@ -7271,7 +7312,8 @@
     if (cat === 'gear' && !gunsHere.length) return empty('This character has no guns yet. Pick some under Weapons first.', 'gun');
     if (cat === 'gear' && !gunsHere.includes(W.gun)) W.gun = gunsHere[0] || null;
     const list = wdFiltered(s.file, who, cat, W.gun), all = wdOffered(s.file, who, cat, W.gun);
-    const key = e => wdKey(who, e.id, cat === 'gear' ? W.gun : e.k === 'weapon_kit' ? e.g?.[0] : '');
+    const kitArg = cat === 'gear' ? (W.kitTarget || '') : '';
+    const key = e => wdKey(who, e.id, cat === 'gear' ? W.gun : e.k === 'weapon_kit' ? e.g?.[0] : '', WD_PART.includes(e.k) ? kitArg : '');
     const d = draftOf(s.file), c = wdChar(s.file, who);
     const owned = cat === 'gear' ? 0 : cat === 'weapons' ? Object.keys(c.guns || {}).filter(g => X.byId.has(g)).length
       : (X.byCat[cat] || []).filter(e => e.c.includes(who === 'jason' ? 'J' : 'L') && c._have.has(e.id)).length;
@@ -7281,7 +7323,7 @@
     let picker = '', partBar = '';
     if (cat === 'gear') {
       const gunCards = gunsHere.map(g => {
-        const ge = X.byId.get(g), availN = wdGear(s.file, who, g).length;
+        const ge = X.byId.get(g), availN = wdGear(s.file, who, g, g === W.gun ? W.kitTarget : '', g === W.gun ? W.crossGun : false).length;
         const pN = wdPicks(s.file, who).filter(x => x.gun === g).length;
         return `<button type="button" class="wd-gun-card${g === W.gun ? ' is-on' : ''}${pN ? ' has-picks' : ''}" data-act="wd-gun" data-gun="${esc(g)}" aria-pressed="${g === W.gun}">
           <span class="wd-gun-pic">${weaponPic(ge?.n, ge?.t || ge?.name)}</span>
@@ -7292,11 +7334,24 @@
       const selBanner = selE ? `<div class="wd-gun-banner">
         ${selArt ? `<button type="button" class="wd-gun-hero pic-btn" data-act="art-preview" data-kind="weapon" data-src="art/weapons/${esc(selArt[1])}" data-title="${esc(selE.name)}" aria-label="${esc(T(`Preview ${selE.name}`))}"><img src="art/weapons/${esc(selArt[1])}" width="${selArt[2]}" height="${selArt[3]}" alt="" decoding="async"></button>` : `<span class="wd-gun-hero is-fallback">${ic(weaponIcon(selE.n))}</span>`}
         <div class="wd-gun-banner-txt"><span class="nm" data-no-i18n>${esc(selE.name)}</span></div></div>` : '';
-      picker = `<div class="wd-gun-picker"><div class="wd-gun-strip" role="group" aria-label="Select a gun">${gunCards}</div>${selBanner}</div>`;
+      const tKits = wdTargetKits(s.file, who, W.gun);
+      if (W.kitTarget && !tKits.some(k => k.id === W.kitTarget)) W.kitTarget = '';
+      const kitCtrl = `<div class="row" style="align-items:center;gap:.65rem;flex-wrap:wrap;margin:.45rem 0">
+        ${tKits.length ? `<label class="ga-sel" style="margin:0"><span>Force attachments onto kit</span>
+          <select data-wd-kittarget>
+            <option value=""${!W.kitTarget ? ' selected' : ''}>Standard kit (default)</option>
+            ${tKits.map(k => `<option value="${esc(k.id)}"${k.id === W.kitTarget ? ' selected' : ''}>${esc(k.name)}${k.note ? ` · ${esc(k.note)}` : ''}</option>`).join('')}
+          </select></label>` : ''}
+        <label class="toggle" title="Include attachments from other guns to force onto this gun or standout kit"><input type="checkbox" role="switch" data-wd-crossgun ${W.crossGun ? 'checked' : ''}><span class="track" aria-hidden="true"></span> Force attachments from other guns (experimental)</label>
+      </div>`;
+      picker = `<div class="wd-gun-picker"><div class="wd-gun-strip" role="group" aria-label="Select a gun">${gunCards}</div>${selBanner}${kitCtrl}</div>`;
 
-      const pkCounts = {'': all.length, weapon_kit: 0, attachment: 0, camo: 0, finish: 0};
-      for (const e of all) if (e.k in pkCounts) pkCounts[e.k]++;
-      const pkDefs = [['', 'All'], ['weapon_kit', 'Weapon variants'], ['attachment', 'Attachments'], ['camo', 'Camos'], ['finish', 'Finishes']];
+      const pkCounts = {'': all.length, weapon_kit: 0, attachment: 0, camo: 0, finish: 0, anycamo: 0};
+      for (const e of all) {
+        if (e.k in pkCounts) pkCounts[e.k]++;
+        if (e.tg.includes('anycamo')) pkCounts.anycamo++;
+      }
+      const pkDefs = [['', 'All'], ['weapon_kit', 'Weapon variants'], ['attachment', 'Attachments'], ['camo', 'Camos'], ['anycamo', 'Any-gun / Special Camos'], ['finish', 'Finishes']];
       const shownPk = pkDefs.filter(([k]) => k === '' || pkCounts[k] > 0);
       if (shownPk.length > 2) {
         const pk = W.partKind && pkCounts[W.partKind] ? W.partKind : '';
@@ -7346,7 +7401,8 @@
     const anyArt = cat === 'weapons' || shown.some(e => e.k === 'weapon_kit' && weaponArt(e.n, e.t));
     const rows = shown.map(e => {
       const gun = cat === 'gear' ? W.gun : e.k === 'weapon_kit' ? e.g?.[0] : '';
-      const on = !!d.items[wdKey(who, e.id, gun)] || (e.k === 'weapon' && ammoTab.has(e.id));
+      const kit = cat === 'gear' && WD_PART.includes(e.k) ? (W.kitTarget || '') : '';
+      const on = !!d.items[wdKey(who, e.id, gun, kit)] || (e.k === 'weapon' && ammoTab.has(e.id));
       const lock = e.k === 'weapon' && ammoTab.has(e.id);
       const name = e.k === 'weapon_kit' && e.b ? 'Standard kit, with its default parts' : e.name;
       const w = (e.k === 'weapon' || e.k === 'weapon_kit') ? weaponArt(e.n, e.t) : null;
@@ -7358,9 +7414,10 @@
       const zoom = w ? `<button type="button" class="pic-zoom wd-row-zoom" data-act="art-preview" data-kind="weapon" data-src="art/weapons/${esc(w[1])}" data-title="${esc(name)}" title="Preview" aria-label="${esc(T(`Preview ${name}`))}">${ic('zoom')}</button>` : '';
       const g3d = !w && (e.l === 4 || e.k === 'clothing' || e.k === 'piercing') ? gmLinkBtn(e.id, true) : '';
       const gNote = !w ? gmNote(e.id) : '';
-      const inner = `<label><input type="checkbox" data-wd-item="${esc(e.id)}" data-wd-gun="${esc(gun || '')}" data-wd-kind="${esc(e.k)}" ${on ? 'checked' : ''} ${lock ? 'disabled' : ''}>
+      const kitTag = e._cross ? '<span class="wd-tag wd-tag--exp">Cross-gun (forced)</span>' : '';
+      const inner = `<label><input type="checkbox" data-wd-item="${esc(e.id)}" data-wd-gun="${esc(gun || '')}" data-wd-kind="${esc(e.k)}"${kit ? ` data-wd-kit="${esc(kit)}"` : ''} ${on ? 'checked' : ''} ${lock ? 'disabled' : ''}>
         ${thumb}<span class="txt"><span class="nm"${(e.k === 'weapon_kit' && e.b) || e.anon ? '' : ' data-no-i18n'}>${esc(name)}</span>${e.sub ? `<span class="sub"${e.lp && !e.anon ? '' : ' data-no-i18n'}>${esc(e.sub)}</span>` : ''}${gNote ? `<span class="sub wd-g-note">${esc(gNote)}</span>` : ''}${lock ? '<span class="sub">Picked on the Ammo tab</span>' : ''}${wdWornBy(e)}</span>
-        <span class="tags">${tagsOf(e)}</span></label>`;
+        <span class="tags">${kitTag}${tagsOf(e)}</span></label>`;
       const action = zoom || g3d;
       return `<li class="${on ? 'on' : ''}${action ? ' has-zoom' : ''}">${action ? `<div class="wd-wrow">${inner}${action}</div>` : inner}</li>`;
     }).join('');
@@ -7511,14 +7568,16 @@
       ${left > 0 ? `<div class="more"><button class="btn small" data-act="wd-more">${esc(`Show more (${nf.format(left)} left)`)}</button></div>` : ''}`;
   }
 
-  // a pick on or off; a part pulls in the gun's standard kit when the gun has none, and a gun taken out takes its parts along
-  function wdSet(file, who, e, gun, on) {
-    const d = draftOf(file), key = wdKey(who, e.id, gun);
+  // a pick on or off; a part pulls in the gun's standard kit when the gun has none (unless targeting a standout/variant kit), and a gun taken out takes its parts along
+  function wdSet(file, who, e, gun, on, kit = '') {
+    const tgtKit = WD_PART.includes(e.k) && kit ? kit : '';
+    const d = draftOf(file), key = wdKey(who, e.id, gun, tgtKit);
     d.items ||= {};
     if (on) {
-      d.items[key] = {owner: who, item: e.id, ...(gun ? {gun} : {})};
+      const force = !!(gun && WD_PART.includes(e.k) && !e.g?.includes(gun));
+      d.items[key] = {owner: who, item: e.id, ...(gun ? {gun} : {}), ...(tgtKit ? {kit: tgtKit} : {}), ...(force ? {force: true} : {})};
       const have = wdChar(file, who)?.guns?.[gun];
-      if (WD_PART.includes(e.k) && have && !have.base) {
+      if (!tgtKit && WD_PART.includes(e.k) && have && !have.base) {
         const base = (WDX.fits[gun] || []).find(x => x.b);
         if (base) d.items[wdKey(who, base.id, gun)] = {owner: who, item: base.id, gun};
       }
@@ -7528,7 +7587,7 @@
     const have = wdChar(file, who)?.guns;
     if (e.k === 'weapon' && !have?.[e.id]) for (const [k, p] of Object.entries(d.items)) if (p.owner === who && p.gun === e.id) delete d.items[k];
     if (e.k === 'weapon_kit' && e.b && have?.[gun] && !have[gun].base)
-      for (const [k, p] of Object.entries(d.items)) if (p.owner === who && p.gun === gun && WD_PART.includes(WDX.byId.get(p.item)?.k)) delete d.items[k];
+      for (const [k, p] of Object.entries(d.items)) if (p.owner === who && p.gun === gun && !p.kit && WD_PART.includes(WDX.byId.get(p.item)?.k)) delete d.items[k];
   }
   // what one category lists (one gun's gear), or every item of every category (gear for every gun the character has or gets)
   // Add everything skips the categories the game's own shops manage — hair (barber), makeup/nails/grillz (salon) and
@@ -7546,7 +7605,7 @@
     if (cat === 'hair' && !S.wd.hairMulti) return;      // one hairstyle per character per edit (wdSalonWarn's switch)
     // 1.56.0 (GitHub #199): Add all for one gun leaves the any-gun camos out too; with them it wrote 120 or more camos under
     // one gun, where the game keeps one
-    const add = (c, g, shown) => { for (const e of (shown ? wdFiltered : wdOffered)(file, who, c, g)) if (shown ? !e.tg.includes('anycamo') : wdBulkOK(e)) wdSet(file, who, e, c === 'gear' ? g : e.k === 'weapon_kit' ? e.g?.[0] : '', true); };
+    const add = (c, g, shown) => { const k = c === 'gear' ? (S.wd.kitTarget || '') : ''; for (const e of (shown ? wdFiltered : wdOffered)(file, who, c, g)) if (shown ? !e.tg.includes('anycamo') : wdBulkOK(e)) wdSet(file, who, e, c === 'gear' ? g : e.k === 'weapon_kit' ? e.g?.[0] : '', true, k); };
     if (cat !== 'all') { add(cat, gun, true); return; }
     add('weapons');
     for (const g of wdGuns(file, who)) add('gear', g);
@@ -7608,8 +7667,9 @@
   }
   // Add all and Clear act on what the list shows; Clear all categories on every pick of the character
   function wdButtons(s) {
-    const W = S.wd, cat = wdActiveCat(), d = draftOf(s.file), list = wdFiltered(s.file, W.who, cat, W.gun).filter(x => !x.tg.includes('anycamo'));   // what Add all takes
-    const k = list.filter(x => d.items[wdKey(W.who, x.id, cat === 'gear' ? W.gun : x.k === 'weapon_kit' ? x.g?.[0] : '')]).length;
+    const W = S.wd, cat = wdActiveCat(), d = draftOf(s.file), kit = cat === 'gear' ? (W.kitTarget || '') : '';
+    const list = wdFiltered(s.file, W.who, cat, W.gun).filter(x => !x.tg.includes('anycamo'));   // what Add all takes
+    const k = list.filter(x => d.items[wdKey(W.who, x.id, cat === 'gear' ? W.gun : x.k === 'weapon_kit' ? x.g?.[0] : '', WD_PART.includes(x.k) ? kit : '')]).length;
     const all = $('[data-act="wd-all"]'), none = $('[data-act="wd-none"]'), clear = $('[data-act="wd-clear-all"]');
     if (all) all.disabled = !list.length || k >= list.length || (cat === 'hair' && !W.hairMulti);
     if (none) none.disabled = !k;
@@ -7624,7 +7684,7 @@
       wdRender(true);
       return;
     }
-    wdSet(s.file, S.wd.who, e, el.dataset.wdGun || '', el.checked);
+    wdSet(s.file, S.wd.who, e, el.dataset.wdGun || '', el.checked, el.dataset.wdKit || '');
     el.closest('li')?.classList.toggle('on', el.checked);
     const auto = WD_PART.includes(e.k) && el.checked && wdChar(s.file, S.wd.who)?.guns?.[el.dataset.wdGun] && !wdChar(s.file, S.wd.who).guns[el.dataset.wdGun].base;
     const unpick = !el.checked && e.k === 'weapon_kit' && e.b;
@@ -10246,6 +10306,7 @@
             ${st.size > 0 ? `<button type="button" class="btn small primary" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="marked_t5_99">Fill all with Marked Bills T5 ×99</button>
               <label class="gtr-val-wrap" title="Target dollar value per bag ($3,600/unit Marked Bills T5, max 99 = $356,400)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="3600" max="${3600 * qtyMax}" step="3600" value="${3600 * qtyMax}" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
               <button type="button" class="btn small" data-act="ga-tr-fillval" data-guid="${esc(sel.guid)}">Fill all to $</button>
+              ${itemOpts ? `<button type="button" class="btn small quiet" data-act="ga-tr-fillfirst" data-guid="${esc(sel.guid)}" title="Put the selected Slot 1 dropdown item into all empty slots">Fill empty w/ item</button>` : ''}
               <button type="button" class="btn small quiet" data-act="ga-tr-clear" data-guid="${esc(sel.guid)}">Clear all</button>` : ''}
           </div>
           ${st.dirty ? `<button type="button" class="btn small quiet" data-act="ga-tr-reset" data-guid="${esc(sel.guid)}">Reset vehicle</button>` : ''}
@@ -10316,6 +10377,17 @@
       const tr = gaTrunkEnsure(s.file, v);
       tr.slots = tr.slots.filter(x => x.slotIndex !== slot);
       tr.slots.push({slotIndex: slot, item: itemId, qty: q, contents: []});
+      gaTidy(s.file); gaTrunkRender(); return;
+    }
+    if (a === 'ga-tr-fillfirst') {
+      const firstEmpty = Array.from({length: v.trunk?.size || 10}, (_, i) => i).find(i => $(`#tr-item-${guid}-${i}`));
+      const selId = firstEmpty !== undefined ? ($(`#tr-item-${guid}-${firstEmpty}`)?.value || '').trim().toLowerCase() : (G.trunkCatalog?.items?.[0]?.id || '');
+      const selQ = firstEmpty !== undefined ? Math.max(1, Math.min(qtyMax, parseInt($(`#tr-itemq-${guid}-${firstEmpty}`)?.value || '1', 10) || 1)) : 1;
+      if (!/^[0-9a-f]{8}$/.test(selId)) return;
+      const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
+      tr.size = n;
+      const used = new Set((tr.slots || []).map(x => x.slotIndex));
+      for (let i = 0; i < n; i++) if (!used.has(i)) tr.slots.push({slotIndex: i, item: selId, qty: selQ, contents: []});
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-raw') {
@@ -11323,6 +11395,11 @@
   }
   function gaCustomizePanel(file, v, o, sid) {
     const k = v.key ? esc(v.key) : '', g = gaDraft(file), secs = [];
+    if (v.key && (v.upgradeEdit || v.guid)) {
+      secs.push(`<div class="ga-mod-sec"><div class="ga-mod-sec-head"><span class="ga-mod-sec-title">One-click Heist Escape Build</span>
+        <button type="button" class="btn small primary" data-act="ga-heist-max" data-key="${k}" data-guid="${esc(v.guid || '')}">${ic('sparkles')}Max Out Heist Build</button></div>
+        <p class="ga-mod-note">Installs available performance + bulletproof glass upgrades, removes tracker (if supported), and packs a 10-slot trunk with Marked Bills T5 ×99 ($3.56M).</p></div>`);
+    }
     const upHtml = gaUpgradeCtl(file, v, sid);
     if (upHtml) secs.push(upHtml);
     const ownerHtml = gaOwnerCtl(file, v);
@@ -11500,19 +11577,26 @@
         · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts">${tgtSoBtn}<button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>` : '';
     const callables = X.models.filter(m => m.callable);
     const slotCars = X.models.filter(m => m.slotCar);
-    const sbDef = gaSlotDefault(G) || slotCars[0]?.model || '';
+    const sbDef = gaSlotFor(s.file, {}) || gaSlotDefault(G) || slotCars[0]?.model || '';
+    const freeSpots = [...plan.spots.values()].filter(o => !o.car && o.garage.kind !== 'impound');
+    const spotOpts = [
+      `<option value="">Auto (Outdoor spot first for Force / Delivery-only for Spoof)</option>`,
+      `<option value="exclusive">Delivery-only (ScooterBrothers only)</option>`,
+      ...freeSpots.map(o => `<option value="${esc(o.id)}">${esc(`${o.garage.ambient ? 'Outdoor: ' : ''}${gaPropText(o.garage.prop)} · Spot ${o.index + 1}`)}</option>`)
+    ].join('');
     const sbCard = callables.length && slotCars.length ? `<div class="callout info" style="display:grid;gap:.55rem;margin-bottom:.75rem;padding:.8rem .95rem" id="ga-sb-box">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
-        <strong>${ic('phone')} Call with ScooterBrothers (Any Vehicle)</strong>
-        <span class="note">Spoof any vehicle (${callables.length} available: jets, helis, tanks, APC, boats, trucks, cars) into a road car’s slot.</span>
+        <strong>${ic('plane')} Quick Force &amp; ScooterBrothers (${callables.length} jets, helis, tanks, boats…)</strong>
+        <span class="note">Force any vehicle straight into a garage/outdoor spot with zero spoofing, or auto-spoof it into an unused road-car slot.</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:end">
-        <label class="ga-sel" style="flex:1 1 9rem"><span>Filter vehicle</span><input type="search" class="in" data-ga-sb-q placeholder="Search APC, Lazer, Boat, Tank…" autocomplete="off"></label>
-        <label class="ga-sel" style="flex:1.4 1 13rem"><span>Vehicle to spawn</span><select data-ga-sb-model>${callables.map(m => `<option value="${esc(m.model)}" data-armed="${m.armed ? '1' : ''}">${esc(m.label || m.name)} (${esc(gaClass(m.class))})${m.armed ? ' · Armed' : ''}</option>`).join('')}</select></label>
-        <label class="ga-sel" style="flex:1 1 10rem"><span>Disguise as (ScooterBros slot)</span><select data-ga-sb-slot>${slotCars.map(m => `<option value="${esc(m.model)}"${m.model === sbDef ? ' selected' : ''}>${esc(m.label || m.name)}</option>`).join('')}</select></label>
-        <label class="toggle" style="margin-bottom:.3rem"><input type="checkbox" role="switch" data-ga-sb-excl checked><span class="track" aria-hidden="true"></span> Delivery-only</label>
+        <label class="ga-sel" style="flex:1 1 8rem"><span>Filter vehicle</span><input type="search" class="in" data-ga-sb-q placeholder="Lazer, Buzzard, Rhino, APC…" autocomplete="off"></label>
+        <label class="ga-sel" style="flex:1.4 1 12rem"><span>Vehicle</span><select data-ga-sb-model>${callables.map(m => `<option value="${esc(m.model)}" data-armed="${m.armed ? '1' : ''}">${esc(m.label || m.name)} (${esc(gaClass(m.class))})${m.armed ? ' · Armed' : ''}</option>`).join('')}</select></label>
+        <label class="ga-sel" style="flex:1.3 1 11rem"><span>Spot (Force)</span><select data-ga-sb-spot>${spotOpts}</select></label>
+        <label class="ga-sel" style="flex:1 1 9rem"><span>Disguise (Spoof)</span><select data-ga-sb-slot>${slotCars.map(m => `<option value="${esc(m.model)}"${m.model === sbDef ? ' selected' : ''}>${esc(m.label || m.name)}${gaIndex(G).byId.get(m.model)?.owned ? ' (owned)' : ''}</option>`).join('')}</select></label>
         <label class="toggle" style="margin-bottom:.3rem"><input type="checkbox" role="switch" data-ga-sb-armed><span class="track" aria-hidden="true"></span> Armed</label>
-        <button type="button" class="btn small primary" data-act="ga-sb-add">${ic('plus')}<span>Add to ScooterBrothers</span></button>
+        <button type="button" class="btn small primary" data-act="ga-force-add">${ic('pin')}<span>Force into garage (No spoof)</span></button>
+        <button type="button" class="btn small" data-act="ga-sb-add">${ic('phone')}<span>Auto-spoof</span></button>
       </div>
     </div>` : '';
     return `<div class="group ga-add"><div class="section-head"><h3>Add a car</h3>${riskTag('caution')}
@@ -11726,20 +11810,20 @@
     const soTargetNote = !rep && tgtSo ? `<div class="callout info ga-target" id="ga-so-target"><span>Next standout goes to</span> <span class="ga-where-to">${gaPropIn(tgtSo.garage.prop)} · <span>${esc(`Spot ${tgtSo.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">Any spot</button></span></div>` : '';
     const repSpot = rep ? plan.spots.get(rep.spot) : null;
     const repOk = !!(rep && repSpot && gaStandoutGarage(repSpot.garage));
-    const cardCan = rep ? !!(exp && repOk) : !!(exp && room && spot);
+    const cardCan = rep ? !!repOk : !!(room && spot);
     const repNote = rep ? (repOk
       ? `<div class="callout info ga-target"><span>${esc(T('Choosing a replacement for'))}</span> <span class="nm" data-no-i18n>${esc(rep.label || rep.ident)}</span>: <span>${esc(T('pick a configuration below to put in its spot.'))}</span><button class="btn small quiet" data-act="ga-repl-cancel">${esc(T('Cancel'))}</button></div>`
       : ga3Problem(T('A configuration can only replace a car parked inside a standard garage.'), T('Cancel this replacement and pick a car in a standard garage, or add this configuration to a free spot instead.'), `<button class="btn small" data-act="ga-repl-cancel">${esc(T('Cancel'))}</button>`)) : '';
     return `<div class="group ga-standouts" id="ga-standouts"><div class="section-head"><h3>Standout vehicles</h3>${riskTag('experimental')}
         <p>The game’s standout looks of ordinary cars, each with its own parts and wheels, from DKSus17’s research. Each recipe is checked before anything is written, and each car goes in without a tracker, into a free spot of a garage you already own. Police standouts are under Police & emergency.</p>
         <p>Tested on a PS5 by DKSus17 (4 December 2026, firmware 14.40): all of these loaded, worked and stayed after saving and reloading, added by an earlier Save Garage. This version adds them the same way but without a tracker, which a PS5 has not shown yet. Photos by DKSus17.</p></div>
-      ${exp ? '' : ga3Problem('Standout vehicles are added only with Experimental on.', 'Turn on Experimental at the top of this tab.', ga3ExpBtn(), 'so-exp-note')}
+      ${exp ? '' : ga3Problem('Standout vehicles are added only with Experimental on.', 'Turn on Experimental or click Add on any card to enable it automatically.', `<button type="button" class="btn small primary" data-act="ga-exp-on">Turn on Experimental</button>` + ga3ExpBtn(), 'so-exp-note')}
       ${rep ? repNote : soTargetNote + noSpot}
       ${rep ? '' : gaPickList(s, plan, picks, 'so')}
       <div class="finder wd-tools so-tools"><span class="search">${ic('search')}<input type="search" id="ga-standout-query" data-ga-standout-query aria-label="Search standout vehicles" placeholder="Search standout vehicles" value="${esc(query)}"></span>
-        ${rep ? '' : `<label class="ga-sel"><span>Garage</span><select id="ga-standout-garage" ${exp && garage ? '' : 'disabled'}>
+        ${rep ? '' : `<label class="ga-sel"><span>Garage</span><select id="ga-standout-garage" ${garage ? '' : 'disabled'}>
           ${garages.map(x => `<option value="${esc(x.key)}" ${x === garage ? 'selected' : ''}>${esc(gaPropText(x.prop))}</option>`).join('') || `<option value="">${esc(T('No standard garage with a free spot'))}</option>`}</select></label>
-        <label class="ga-sel"><span>Spot</span><select id="ga-standout-spot" ${exp && spots.length ? '' : 'disabled'}>
+        <label class="ga-sel"><span>Spot</span><select id="ga-standout-spot" ${spots.length ? '' : 'disabled'}>
           ${spots.map(o => `<option value="${esc(o.id)}" ${o === spot ? 'selected' : ''}>${esc(T(`Spot ${o.index + 1}`))}</option>`).join('') || `<option value="">${esc(T('No free spot'))}</option>`}</select></label>`}</div>
       <div id="ga-standout-cards">${gaStandoutCards(s, plan, query, cardCan)}</div>
       ${gaConfigLooks(s, cardCan)}${gaGameStandouts(s, query, cardCan)}${gaCalledStandouts(s, query, cardCan)}${gaMissionLooks(s, query, cardCan)}</div>`;
@@ -12707,6 +12791,7 @@
           ${mmTabBar(s, car, nPicked)}
           <div class="mm-pane" data-mm-pane="${esc(MMT.tab)}" role="tabpanel">${(({
             quick: () => pmPanel(s, car, src, 'quick'),
+            lab: () => pmLabPanel(s, car),
             donor: () => pmPanel(s, car, src, 'donor'),
             car: () => `<p class="ge-fine">One part per slot, from the game’s own parts for this model.</p>
               ${car.kind === 'add' && canWrite ? gaSirenCtl(s.file, null, car.key, car.a) : ''}
@@ -12965,7 +13050,7 @@
   }
   const pmList = (file, car) => {
     if (!file || !car) return [];
-    const mine = Object.values(pmStore(file, car)).filter(m => !m.clean && !m.perf && !m.test && !m.hidden && !m.gone);
+    const mine = Object.values(pmStore(file, car)).filter(m => !m.clean && !m.perf && !m.test && !m.lab && !m.hidden && !m.gone);
     const off = new Set(Object.values(pmStore(file, car)).flatMap(m => [...(m.put || []), ...(m.drop || []), ...(m.goneW || []), ...(m.offW || [])]));
     const kept = car.kind === 'car' && pmGarage() ? Object.values(pmStore(file, car)).filter(m => m.saved && !m.hidden && !m.gone).flatMap(m => (m.put || []).map(w => mmFind(car, w)).filter(Boolean)) : [];
     return [...mine, ...kept, ...mmSaved(car, file).filter(m => !off.has(m.part))];
@@ -13311,7 +13396,7 @@
   // view says what it is (which car, which slot, which look it belongs to) with Hide and Remove
   function mmFindEntry(set, mm) {
     for (const [k, m] of Object.entries(set)) {
-      if (m.from !== mm.from || m.clean || m.test || m.perf) continue;
+      if (m.from !== mm.from || m.clean || m.test || m.perf || m.lab) continue;
       if (mm.kit != null ? m.kit != null && String(m.kit) === mm.kit : m.kit == null && String(m.slot) === String(mm.slot)) return k;
     }
     return null;
@@ -13435,7 +13520,7 @@
     for (const [k, m] of Object.entries(set)) {
       if (used.has(k) || m.clean || m.gone) continue;
       const d = G[m.from], sn = d?.slotNames?.[m.slot] || G3D_MOD_SYNC?.MM_SLOT_NAMES?.[m.slot] || 'part';
-      const label = m.test ? `Test: ${m.name}` : m.kit != null ? `${d?.name || 'Car'} kit` : `${d?.name || 'Car'} ${sn === 'livery' ? 'livery' : sn.replace(/_/g, ' ')}`;
+      const label = m.lab ? `R&D: ${m.name}` : m.test ? `Test: ${m.name}` : m.kit != null ? `${d?.name || 'Car'} kit` : `${d?.name || 'Car'} ${sn === 'livery' ? 'livery' : sn.replace(/_/g, ' ')}`;
       chips.push(chip(label, 'pm-del', `data-k="${esc(k)}"`, nw.has(k)));
     }
     return `<div class="mm-oncar">${PM_BADGE}<button type="button" class="btn small" data-act="pm-rand" title="Take My Mods parts off this car and put 3 random ones on (parts, presets or a livery from another car)">🎲 Randomize</button><button type="button" class="btn small quiet" data-act="pm-randmore" title="Keep what is on and add 2 more random parts">+ More random</button>
@@ -13459,11 +13544,89 @@
     for (const p of PM_PRESETS) if (!p.combo && pmPresetOn(set, p)) { presets++; pmPresetKeys(p).forEach(k => used.add(k)); }
     const isLiv = m => G[m.from]?.slotNames?.[m.slot] === 'livery';
     const ent = Object.entries(set);
-    const merges = ent.filter(([k, m]) => m.from && !m.clean && !m.test && !m.perf && !isLiv(m) && !used.has(k)).length;
-    const livs = ent.filter(([, m]) => isLiv(m)).length, more = ent.filter(([, m]) => m.test || m.clean).length;
-    const tabs = [['quick', '🎲', 'Quick looks', presets], ['donor', '🚗', 'Other cars', merges], ['car', '🔧', 'Own parts', nPicked],
-      ['liv', '🎨', 'Liveries', livs], ['paint', '🖌', 'Paint, plate', 0], ['more', '🧪', 'More', more]];
+    const merges = ent.filter(([k, m]) => m.from && !m.clean && !m.test && !m.perf && !m.lab && !isLiv(m) && !used.has(k)).length;
+    const livs = ent.filter(([, m]) => isLiv(m)).length, more = ent.filter(([, m]) => m.test || m.clean).length, labN = ent.filter(([, m]) => m.lab).length;
+    const tabs = [['quick', '🎲', 'Quick looks', presets], ['lab', '🧪', 'R&D Lab', labN], ['donor', '🚗', 'Other cars', merges], ['car', '🔧', 'Own parts', nPicked],
+      ['liv', '🎨', 'Liveries', livs], ['paint', '🖌', 'Paint, plate', 0], ['more', '📦', 'More', more]];
     return `<div class="mm-tabs" role="tablist" aria-label="My Mods workbench">${tabs.map(([k, i, l, n]) => `<button type="button" role="tab" class="mm-tab${MMT.tab === k ? ' is-on' : ''}" aria-selected="${MMT.tab === k}" data-act="pm-tab" data-tab="${k}"><span aria-hidden="true">${i}</span><span>${l}</span>${n ? `<b>${n}</b>` : ''}</button>`).join('')}</div>`;
+  }
+  const MM_WHEEL_SLOTS = new Set(['tyres', 'tyres_rear', 'rims', 'rims_front', 'rims_rear', 'wheel_rim_size', 'brakediscs', 'brakediscs_rear', 'calipers', 'calipers_front', 'calipers_rear', 'spare_wheels']);
+  const PM_LAB_GROUPS = [
+    {id: 'wheels', title: 'Bulletproof Tyres, Drift/Drag & Tank Wheels (R&D)', allLabel: 'Inject ALL Bulletproof Tyre candidates',
+      note: 'Injects candidate bulletproof tyre, drift/drag slick, and Baldur Tank tire part words into this vehicle record.',
+      items: [
+        {id: 'bp_tyres', label: 'Bulletproof Tyres', word: 'f9098892'},
+        {id: 'tyre_bp', label: 'Tyre Bulletproof', word: '83cb3b38'},
+        {id: 'tyres_bp', label: 'Tyres Bulletproof', word: '30f410a8'},
+        {id: 'vmod_bp', label: 'VehicleMod Bulletproof Tyres', word: 'f7ad6ab3'},
+        {id: 'tyre_bp_01', label: 'Tyre Bulletproof 01', word: '44a12056'},
+        {id: 'drift_tyres', label: 'Drift Tyres (tyre_drift_001)', word: 'd3688fd7'},
+        {id: 'drag_tyres', label: 'Drag Slicks (tyre_drag_001)', word: '168c3d09'},
+        {id: 'baldur_a', label: 'Baldur Tank Tires A', word: '7008e58c'},
+        {id: 'baldur_b', label: 'Baldur Tank Tires B', word: 'df8449ca'},
+      ]},
+    {id: 'armour', title: 'Armour, Bulletproof Glass & Hydraulics (R&D)', allLabel: 'Inject ALL Armour & Glass words',
+      note: 'Writes bulletproof glass, armour level hashes, and hydraulics words directly into the car record.',
+      items: [
+        {id: 'bp_windows', label: 'Bulletproof Windows', word: '4ab7754f'},
+        {id: 'armor_100', label: 'Armor 100%', word: '78eb8be0'},
+        {id: 'armour_5', label: 'Armour Level 5', word: '376c2d68'},
+        {id: 'hydraulics', label: 'Hydraulics', word: '553abcdc'},
+      ]},
+    {id: 'weapons', title: 'Vehicle Weapon Specs (vehicle_weaponspec_*)', allLabel: 'Inject Tank + Missiles',
+      note: 'Pair these weapon spec hashes with Turret/Weapon Rig presets in Quick looks (call/test away from traffic; weapon wheel cycles vehicle weapons).',
+      items: [
+        {id: 'ws_jet', label: 'Missile Turret Jet', word: '750a50d2'},
+        {id: 'ws_tank', label: 'Tank Default Cannon', word: '163b0df6'},
+        {id: 'ws_ridgway', label: 'Tank Ridgway Turret', word: '33b3a657'},
+        {id: 'ws_missiles', label: 'Missiles', word: 'f2296b2b'},
+        {id: 'ws_rockets', label: 'Rockets', word: '593b6f64'},
+        {id: 'ws_missile', label: 'Missile', word: 'd7e2f368'},
+        {id: 'ws_mg1', label: 'Machine Gun', word: '7253aabb'},
+        {id: 'ws_mg2', label: 'Machinegun', word: 'f8cdb982'},
+        {id: 'ws_manure', label: 'Manure Spray', word: '85e41350'},
+      ]},
+    {id: 'sleeper', title: 'Undercover Police Sirens, Exhaust Flames & Wear', allLabel: '',
+      note: 'Stealth Siren Sound (slot 6bb95519) lets you test traffic-parting sirens on any supercar/truck with zero roof bar, plus colored exhaust VFX flames and wear modifiers.',
+      items: [
+        {id: 'siren_std', label: 'Stealth Siren Audio (e98f6ca0)', word: 'e98f6ca0'},
+        {id: 'siren_alt1', label: 'Siren Audio Alt A (1c31db84)', word: '1c31db84'},
+        {id: 'siren_alt2', label: 'Siren Audio Alt B (e2ac8285)', word: 'e2ac8285'},
+        {id: 'fl_blue', label: 'Exhaust: Blue Flame', word: '5760579b'},
+        {id: 'fl_cyan', label: 'Exhaust: Cyan Flame', word: 'ac33f140'},
+        {id: 'fl_hotpink', label: 'Exhaust: Hot Pink Flame', word: '7da6ac13'},
+        {id: 'fl_pink', label: 'Exhaust: Pink Flame', word: '1b921e98'},
+        {id: 'fl_green', label: 'Exhaust: Green Flame', word: '1f7c6f61'},
+        {id: 'fl_red', label: 'Exhaust: Red Flame', word: '8c94ad51'},
+        {id: 'fl_purple', label: 'Exhaust: Purple Flame', word: '4b04cc43'},
+        {id: 'fl_coal', label: 'Exhaust: Coal Roll', word: '23546542'},
+        {id: 'wear_clean', label: 'Wear: Clean', word: '5d428a1c'},
+        {id: 'wear_zero', label: 'Wear: Zero', word: '8919df89'},
+        {id: 'wear_rusty', label: 'Wear: Rusty', word: 'f2b970e6'},
+        {id: 'rust_01', label: 'Rust 01', word: '4c340ed9'},
+        {id: 'dirt_01', label: 'Dirt 01', word: '28f44fe9'},
+      ]},
+  ];
+  const PM_LAB_BY_ID = Object.fromEntries(PM_LAB_GROUPS.flatMap(g => g.items.map(it => [it.id, it])));
+  function pmLabPanel(s, car) {
+    const set = pmStore(s.file, car), G = pmGarage(), ids = Object.keys(G), X = gaIndex(S.garage[s.file]);
+    if (!PM.donor[car.id] && ids.length) PM.donor[car.id] = G['49863e9c'] ? '49863e9c' : G['2ea68690'] ? '2ea68690' : [...ids].sort((a, b) => (G[a].name || a).localeCompare(G[b].name || b))[0];
+    const donor = PM.donor[car.id] && G[PM.donor[car.id]] ? PM.donor[car.id] : null;
+    const d = donor && G[donor];
+    const hasWheels = d && G3D_MOD_SYNC && G3D_MOD_SYNC.donorSlots(d).some(x => MM_WHEEL_SLOTS.has((d.slotNames?.[x.slot] || x.name || '').toLowerCase().replace(/\s+/g, '_')) || /wheel|rim|tyre|tire|brake|caliper/i.test(x.name || ''));
+    const donorSel = ids.length ? `<div class="mm-card"><h5 class="ga3-pgroup-h">${ic('gauge')}<span>Whole-Wheel, Tank-Track & Tyre Merger</span></h5>
+      <p class="ge-fine">Pick any vehicle (Rhino Tank, Monster Truck, Brigade, Supercars, etc.) to steal its complete wheel, tyre, rim, and brake setup in one click.</p>
+      <div class="mm-try-row"><select data-pm-donor>${ids.sort((a, b) => (G[a].name || a).localeCompare(G[b].name || b)).map(h => `<option value="${esc(h)}"${h === donor ? ' selected' : ''}>${esc(X.byId.get(h)?.label || G[h].name || h)}</option>`).join('')}</select>
+        <button type="button" class="btn small primary" data-act="pm-wheel-steal" ${donor && hasWheels ? '' : 'disabled'}>${ic('plus')}Steal wheels + tyres</button></div>
+      ${d && !hasWheels ? '<p class="ge-fine">Selected donor has no separate wheel/tyre 3D slots — try Monster Truck, Rhino Tank, or a car in Other cars.</p>' : ''}</div>` : '';
+    const cards = PM_LAB_GROUPS.map(grp => `<section class="mm-card"><div class="ga-mod-sec-head" style="margin:0"><h5 class="ga3-pgroup-h" style="margin:0">${ic('sparkles')}<span>${esc(grp.title)}</span></h5>
+        ${grp.allLabel ? `<button type="button" class="btn small quiet" data-act="pm-lab-group" data-group="${esc(grp.id)}">${ic('plus')}${esc(grp.allLabel)}</button>` : ''}</div>
+      <p class="ge-fine">${esc(grp.note)}</p>
+      <div class="mm-cats">${grp.items.map(it => {
+        const on = !!set[`lab:${it.id}`];
+        return `<button type="button" class="mm-cat${on ? ' is-on' : ''}" data-act="pm-lab" data-id="${esc(it.id)}" aria-pressed="${on}" title="0x${esc(it.word)}">${on ? '✓ ' : ''}${esc(it.label)} <code>0x${esc(it.word)}</code></button>`;
+      }).join('')}</div></section>`).join('');
+    return `${donorSel}${cards}${mmTryBox(s, car)}`;
   }
   function pmPanel(s, car, src, mode) {
     const G = pmGarage(), ids = Object.keys(G);
@@ -13473,7 +13636,8 @@
     if (mode === 'quick') return pmPresets(s, car);
     if (mode === 'liv') return pmLiveries(s, car, nm, true);
     if (mode === 'more') {
-      const list = Object.entries(set).map(([k, m]) => m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
+      const list = Object.entries(set).map(([k, m]) => m.lab ? `<li>${esc(m.name)} (R&D word <code>0x${esc(m.put?.[0] || '')}</code>) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
+        : m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
         : m.strip ? `<li>${m.stripBody ? 'Strip bodyshell' : 'Strip car'}: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('restore')}Keep them</button></li>`
         : m.leftover ? `<li>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.saved ? `<li>Saved before: ${m.put?.length || 0} parts on, ${m.drop?.length || 0} off <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Undo</button></li>`
@@ -13500,7 +13664,9 @@
     }).join('') : '';
     const kits = d ? G3D_MOD_SYNC.donorKits(d).filter(k => k.pieces.length).map(k => { const on = !!set[`kit:${donor}:${k.cfg}`]; return `<div class="pm-kit-row"><button type="button" class="pm-tile${on ? ' is-on' : ''}" data-act="pm-kit" data-cfg="${k.cfg}" aria-pressed="${on}" title="${esc(`Lights, siren and extras ${k.cfg}`)}"><img data-pm-thumb="${donor}:${k.cfg}:kit" alt="" width="72" height="72"></button>
       <label class="toggle small"><input type="checkbox" data-pm-kit="${k.cfg}" ${on ? 'checked' : ''}> ${esc(`Lights, siren and extras: tow rig, light bar, beacons (game configuration ${k.cfg}, ${k.pieces.length} pieces)`)}</label></div>`; }).join('') : '';
+    const hasWheelDonor = d && G3D_MOD_SYNC.donorSlots(d).some(x => MM_WHEEL_SLOTS.has((d.slotNames?.[x.slot] || x.name || '').toLowerCase().replace(/\s+/g, '_')) || /wheel|rim|tyre|tire|brake|caliper/i.test(x.name || ''));
     return `<section class="ge-sec pm">${pmCarGrid(s, car, donor, ids.sort((a, b) => nm(a).localeCompare(nm(b))), nm)}
+      ${hasWheelDonor ? `<div class="row" style="margin:.45rem 0"><button type="button" class="btn small primary" data-act="pm-wheel-steal">${ic('gauge')}Steal complete wheels + tyres + brakes from ${esc(nm(donor))}</button></div>` : ''}
       ${kits ? `<div class="pm-kits">${kits}</div>` : ''}${rows ? `<div class="ge-slots">${rows}</div>` : d ? '<p class="note">This car has no parts with a 3D model to take.</p>' : ''}</section>`;
   }
   // MY MODS: FAST. Only the 3D editor is drawn again (not the whole page), then the summary and the counts
@@ -13639,6 +13805,41 @@
       if (b.dataset.act === 'pm-kit') el.checked = !el.checked;
       else { const on = el.value === b.dataset.part; el.value = on ? (b.dataset.act === 'pm-own' && [...el.options].some(o => o.value === '') ? '' : b.dataset.act === 'pm-pick' ? '' : el.value) : b.dataset.part; }
       el.dispatchEvent(new Event('change', {bubbles: true}));
+      return;
+    }
+    if (b.dataset.act === 'pm-lab') {
+      const it = PM_LAB_BY_ID[b.dataset.id];
+      if (!it) return;
+      const st = pmStore(s.file, car, true), k = `lab:${it.id}`;
+      if (st[k]) delete st[k]; else st[k] = {lab: true, name: it.label, from: '', put: [it.word], drop: []};
+      pmAfter(s, car); return;
+    }
+    if (b.dataset.act === 'pm-lab-group') {
+      const grp = PM_LAB_GROUPS.find(g => g.id === b.dataset.group);
+      if (!grp) return;
+      const st = pmStore(s.file, car, true);
+      const list = grp.id === 'weapons' ? grp.items.filter(it => ['ws_tank', 'ws_missiles'].includes(it.id)) : grp.items;
+      const allOn = list.every(it => !!st[`lab:${it.id}`]);
+      for (const it of list) { if (allOn) delete st[`lab:${it.id}`]; else st[`lab:${it.id}`] = {lab: true, name: it.label, from: '', put: [it.word], drop: []}; }
+      pmAfter(s, car); return;
+    }
+    if (b.dataset.act === 'pm-wheel-steal') {
+      const G = pmGarage(), ids = Object.keys(G), donor = (PM.donor[car.id] && G[PM.donor[car.id]]) ? PM.donor[car.id] : ids[0];
+      const d = donor && G[donor], src = geSource(car);
+      if (!d || !src.gv || !G3D_MOD_SYNC) return;
+      const wSlots = G3D_MOD_SYNC.donorSlots(d).filter(x => MM_WHEEL_SLOTS.has((d.slotNames?.[x.slot] || x.name || '').toLowerCase().replace(/\s+/g, '_')) || /wheel|rim|tyre|tire|brake|caliper/i.test(x.name || ''));
+      if (!wSlots.length) return;
+      const st = pmStore(s.file, car, true);
+      let n = 0;
+      for (const sl of wSlots) {
+        const part = Object.values(d.configs || {})[0]?.slots?.[sl.slot] || sl.parts?.[0];
+        if (!part) continue;
+        const m = {from: donor, slot: sl.slot, part};
+        st[sl.slot] = {...m, ...pmWords(car, src, m)};
+        n++;
+      }
+      pmAfter(s, car);
+      toast(n ? `Copied ${n} wheel/tyre/brake slot${n === 1 ? '' : 's'} from ${d.name || donor}.` : 'No wheel parts found on donor.', n ? 'ok' : 'warn');
       return;
     }
     if (b.dataset.act === 'pm-del') delete set[b.dataset.k];
@@ -18747,7 +18948,7 @@
     for (const k of ARMORY) if (armoryOn(e.guns, k)) setArmory(d, k, true);
     if (Array.isArray(e.guns?.standout) && e.guns.standout.length) setStandout(d, [...standoutPicks(d.guns), ...e.guns.standout]);
     d.items ||= {};
-    for (const p of e.items?.add || []) d.items[wdKey(p.owner, p.item, p.gun)] = p;
+    for (const p of e.items?.add || []) d.items[wdKey(p.owner, p.item, p.gun, p.kit)] = p;
     d.consumables ||= {};
     for (const [who, ids] of Object.entries(e.consumables || {})) if (Array.isArray(ids)) d.consumables[who] = [...new Set([...(d.consumables[who] || []), ...ids])];
     d.missingAmmo ||= {};
@@ -19729,7 +19930,7 @@
     if (a.startsWith('wd-')) {                  // Wardrobe and gear
       const s = slotOf(S.slot), W = S.wd, d = draftOf(S.slot);
       if (!s || !WDX) return;
-      if (a === 'wd-who') { W.who = b.dataset.who; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return; }
+      if (a === 'wd-who') { W.who = b.dataset.who; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; W.kitTarget = ''; wdRender(true); return; }
       if (a === 'wd-sub') {
         const sub = b.dataset.sub;
         if (['clothing', 'weapons', 'outfits', 'editor', 'barber', 'tools'].includes(sub)) {
@@ -19750,8 +19951,8 @@
         W.ofView = ['ready', 'story', 'slots'].includes(b.dataset.v) ? b.dataset.v : 'ready'; wdRender(true);
         $(`[data-act="wd-ofview"][data-v="${W.ofView}"]`)?.focus({preventScroll: true}); return;
       }
-      if (a === 'wd-gearcat') { W.sub = 'weapons'; W.gearCat = b.dataset.cat === 'gear' ? 'gear' : 'weapons'; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; wdRender(true); return; }
-      if (a === 'wd-gun') { W.gun = b.dataset.gun; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; const m = $('#wd-main'); if (m) m.innerHTML = wdMain(s); $(`[data-act="wd-gun"][data-gun="${CSS.escape(W.gun)}"]`)?.focus({preventScroll: true}); return; }
+      if (a === 'wd-gearcat') { W.sub = 'weapons'; W.gearCat = b.dataset.cat === 'gear' ? 'gear' : 'weapons'; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; W.kitTarget = ''; wdRender(true); return; }
+      if (a === 'wd-gun') { W.gun = b.dataset.gun; W.limit = WD_PAGE; W.q = ''; W.partKind = ''; W.kitTarget = ''; const m = $('#wd-main'); if (m) m.innerHTML = wdMain(s); $(`[data-act="wd-gun"][data-gun="${CSS.escape(W.gun)}"]`)?.focus({preventScroll: true}); return; }
       if (a === 'wd-partkind') { W.partKind = b.dataset.kind || ''; W.limit = WD_PAGE; const m = $('#wd-main'); if (m) m.innerHTML = wdMain(s); $(`[data-act="wd-partkind"][data-kind="${CSS.escape(W.partKind)}"]`)?.focus({preventScroll: true}); return; }
       if (a === 'wd-view') {
         const v = b.dataset.value === 'list' ? 'list' : 'grid';
@@ -19814,6 +20015,7 @@
       if (a.startsWith('ga-tr-')) { gaTrunkAct(b); return; }
       if (a.startsWith('ga-pol-')) { gpAct(b); return; }
       if (a === 'ga-exp-goto') { const x = $('#ga-exp'); x?.scrollIntoView({block: 'center', behavior: motionOK() ? 'smooth' : 'auto'}); x?.focus({preventScroll: true}); return; }
+      if (a === 'ga-exp-on') { gaExpSet(true); g.exp = true; gaTidy(s.file); gaRender(); toast('Experimental enabled.', 'ok'); return; }
       if (a === 'ga-siren-reset') { delete g.sirens[b.dataset.key]; gaTidy(s.file); gaRender(); return; }
       if (a === 'ga-owner-reset') { delete g.owners[b.dataset.key]; gaTidy(s.file); gaRender(); return; }
       if (a === 'ga-gfilter') { S.ga.garageKey = b.dataset.key || ''; gaRender(); return; }
@@ -19847,9 +20049,10 @@
         return;
       }
       if (a === 'ga-standout-add') {           // a Standout Vehicle, into the garage and spot picked above its cards
-        if (!gaExpOn(s.file)) return;
         const so = gaIndex(G).standouts.get(b.dataset.id);
         if (!so) return;
+        const autoExp = !gaExpOn(s.file);
+        if (autoExp) { gaExpSet(true); g.exp = true; }
         const rf = S.ga.replaceFor;
         if (rf && rf.file === s.file) {        // a configuration look as the replacement for the parked car being replaced
           const repSpot = gaPlan(s.file).spots.get(rf.spot);
@@ -19871,7 +20074,7 @@
         if (so.called && !slot) return;
         gaPut(g, {model: so.model, standout: so.preset, spot: spot.id, record: 'donor', ...(slot ? {slotModel: slot} : {})});
         gaTidy(s.file); gaRender();
-        toast(`Added ${so.name} to ${gaPropText(spot.garage.prop)} · Spot ${spot.index + 1}.`);
+        toast(`${autoExp ? 'Turned on Experimental & added' : 'Added'} ${so.name} to ${gaPropText(spot.garage.prop)} · Spot ${spot.index + 1}.`);
         return;
       }
       if (a === 'ga-add') {
@@ -19900,6 +20103,24 @@
           if (core.length) g.upgrades[k] = [...new Set([...(g.upgrades[k] || []), ...core])];
         } else delete g.upgrades[k];
         gaTidy(s.file); gaRender();
+        return;
+      }
+      if (a === 'ga-heist-max') {
+        const k = b.dataset.key, v = (G.vehicles || []).find(x => x.key === k);
+        if (!v) return;
+        const done = [];
+        if (v.upgradeEdit && v.upgrades?.canAdd?.length) {
+          const want = ['turbo', 'transmission', 'nitrous', 'kers', 'bulletproof_windows'].filter(id => v.upgrades.canAdd.includes(id));
+          const pick = want.filter(id => id !== 'kers' || !want.includes('nitrous'));
+          if (pick.length) { g.upgrades[k] = [...new Set([...(g.upgrades[k] || []), ...pick])]; done.push(`${pick.length} upgrades`); }
+        }
+        if (gaTrackerCan(s.file, v) && !g.untrack[k]) { g.untrack[k] = true; done.push('tracker removed'); }
+        if (v.guid) {
+          g.trunks[v.guid] = {guid: v.guid, size: 10, slots: Array.from({length: 10}, (_, i) => ({slotIndex: i, item: '0f8b3aa4', qty: 1, contents: [{item: 'faef2a6a', qty: 99}]}))};
+          done.push('10-slot trunk ($3.56M T5)');
+        }
+        gaTidy(s.file); gaRender();
+        toast(done.length ? `Heist Build staged: ${done.join(', ')}.` : 'Nothing eligible to add on this car.', 'ok');
         return;
       }
       if (a === 'ga-untag') {                   // clear (or keep) the red tag flag of one added car
@@ -19987,22 +20208,36 @@
         if (!on) { $('#ga-replace-bar')?.scrollIntoView({block: 'center', behavior: motionOK() ? 'smooth' : 'auto'}); $('#ga-q')?.focus({preventScroll: true}); }
         return;
       }
-      if (a === 'ga-sb-add') {
+      if (a === 'ga-force-add' || a === 'ga-sb-add') {
         const s = slotOf(S.slot); if (!s) return;
         const box = $('#ga-sb-box'); if (!box) return;
         const model = box.querySelector('[data-ga-sb-model]')?.value;
+        const pickedSpot = box.querySelector('[data-ga-sb-spot]')?.value || '';
         const slotModel = box.querySelector('[data-ga-sb-slot]')?.value;
-        const excl = !!box.querySelector('[data-ga-sb-excl]')?.checked;
         const armed = !!box.querySelector('[data-ga-sb-armed]')?.checked;
         const G = S.garage[s.file], m = G ? gaIndex(G).byId.get(model) : null;
-        if (!m || !slotModel) return;
+        if (!m) return;
+        if (!gaExpOn(s.file)) gaExpSet(true);
         const g = gaDraft(s.file);
         g.experimental = true;
         const plan = gaPlan(s.file);
-        const spot = excl ? 'exclusive' : (gaTarget(s.file, plan) || gaSpotFor(s.file, plan)?.id || 'exclusive');
+        if (a === 'ga-force-add') {
+          const outdoor = [...plan.spots.values()].find(o => !o.car && o.garage.ambient && o.garage.kind !== 'impound');
+          const tgt = gaTarget(s.file, plan);
+          const chosen = pickedSpot && pickedSpot !== 'exclusive' ? pickedSpot
+            : (tgt || outdoor?.id || plan.firstFree(true)?.id || (pickedSpot === 'exclusive' ? 'exclusive' : ''));
+          if (!chosen) { toast('No free garage or parking spot available.', 'warn'); return; }
+          gaPut(g, {model, spot: chosen, record: 'donor', noCall: true});
+          gaTidy(s.file); renderPending(); gaRender(true);
+          const sp = chosen === 'exclusive' ? null : plan.spots.get(chosen);
+          toast(`Forced ${m.label || m.name} into ${sp ? `${sp.garage.ambient ? 'Outdoor · ' : ''}${gaPropText(sp.garage.prop)} · Spot ${sp.index + 1}` : 'Delivery-only'} (no spoof).`, 'ok');
+          return;
+        }
+        if (!slotModel) return;
+        const spot = pickedSpot || 'exclusive';
         gaPut(g, {model, spot, record: 'donor', slotModel, ...(armed && m.armed ? {armed: true} : {})});
         gaTidy(s.file); renderPending(); gaRender(true);
-        toast(`Added ${m.label || m.name} to ScooterBrothers (as ${gaIndex(G).byId.get(slotModel)?.label || slotModel}${excl ? ', delivery-only' : ''}).`);
+        toast(`Added ${m.label || m.name} to ScooterBrothers (as ${gaIndex(G).byId.get(slotModel)?.label || slotModel}${spot === 'exclusive' ? ', delivery-only' : ''}).`, 'ok');
         return;
       }
       if (a === 'ga-repl-cancel') {
@@ -20641,6 +20876,8 @@
     if (el.dataset.wdStory !== undefined) { S.wd.story = el.checked; wdRender(true); $('[data-wd-story]')?.focus(); }
     if (el.dataset.wdWatch !== undefined) { S.wd.watch = el.checked; wdRender(true); $('[data-wd-watch]')?.focus(); }
     if (el.dataset.wdGame !== undefined) { S.wd.game = el.checked; S.wd.limit = WD_PAGE; const m = $('#wd-main'), s = slotOf(S.slot); if (m && s) m.innerHTML = wdMain(s); $('[data-wd-game]')?.focus(); }
+    if (el.dataset.wdKittarget !== undefined) { S.wd.kitTarget = el.value || ''; S.wd.limit = WD_PAGE; const m = $('#wd-main'), s = slotOf(S.slot); if (m && s) m.innerHTML = wdMain(s); $('[data-wd-kittarget]')?.focus(); }
+    if (el.dataset.wdCrossgun !== undefined) { S.wd.crossGun = el.checked; S.wd.limit = WD_PAGE; const m = $('#wd-main'), s = slotOf(S.slot); if (m && s) m.innerHTML = wdMain(s); $('[data-wd-crossgun]')?.focus(); }
     if (el.dataset.wdGunpick !== undefined) { S.wd.gun = el.value; S.wd.limit = WD_PAGE; S.wd.q = ''; const m = $('#wd-main'), s = slotOf(S.slot); if (m && s) m.innerHTML = wdMain(s); $('[data-wd-gunpick]')?.focus(); }
     if (el.dataset.cardBack !== undefined) {         // a set ticked for Put one card per set back on the map (CARDS BACK)
       const s = slotOf(S.slot), set = cardBack(s.file);

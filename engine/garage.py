@@ -1265,6 +1265,14 @@ INSTALLED_PART_SLOTS = (
     ('wheel_rim_size', 'Wheel size'),
     ('tyre_presets', 'Tyres'),
     ('tyres_sidewall_sticker', 'Tyre lettering'),
+    ('wear_bodywork', 'Body wear'),
+    ('wear_engine', 'Engine wear'),
+    ('wear_exhaust', 'Exhaust wear'),
+    ('wear_interior', 'Interior wear'),
+    ('wear_tires', 'Tyre wear'),
+    ('wear_wheels', 'Wheel wear'),
+    ('restoration_chassis', 'Chassis restoration'),
+    ('restoration_trim', 'Trim restoration'),
     ('seats', 'Seats'),
     ('steering', 'Steering wheel'),
     ('interior_shifter_head', 'Shifter'),
@@ -2998,13 +3006,14 @@ def _police_kit(mh):
     return gpk.MODELS.get(mh) or {'sound': (), 'liveries': (), 'lights': ()}
 
 
+@functools.lru_cache(maxsize=1024)
 def _livery_words(mh):
     """Every word that fills a model's livery slot: its police liveries and the mod editor's livery options."""
     out = {w for w, _ in _police_kit(mh)['liveries']}
     e = (gmods.MODS.get(mh) or {}).get('livery')
     if e:
         out |= set(gmods.words(e[0])) | set(gmods.words(e[1]))
-    return out | set(gmods.words(gmods.LOOSE.get('livery', '')))
+    return frozenset(out | set(gmods.words(gmods.LOOSE.get('livery', ''))))
 
 
 def _siren_ok(mh, words):
@@ -6179,6 +6188,37 @@ def _verify_shared(out, objects):
 
 
 # ---------------------------------------------------------------- read
+@functools.lru_cache(maxsize=1)
+def _standouts_catalog():
+    rows = []
+    for (mh, preset), recipe in standout.offered():
+        try:
+            row = _standout_build(mh, preset, recipe)
+        except fl.FeatureError:
+            continue
+        # look: a game configuration look (GAME CONFIGURATION LOOKS), config its configuration number for the 3D view
+        rows.append({'model': fl.hexid(mh), 'preset': fl.hexid(preset), 'name': row['name'],
+                     'bytes': row['bytes'], 'children': len(row['children']),
+                     'registered': bool(row['children'] and row['children'][0][1] == S_REGISTRATION),
+                     'plate': standout.PLATES.get((mh, preset)), 'image': standout.picture(mh, preset),
+                     'look': (mh, preset) in standout.CONFIG_LOOKS, 'config': standout.config(mh, preset),
+                     # GAME VARIANTS (1.54.0): a standout from the game's data, not tested on a PS5; its note,
+                     # and whether it is called with ScooterBrothers rather than driven out (oversized)
+                     'game': (mh, preset) in standout.GAME, 'note': standout.note(mh, preset),
+                     'oversized': (mh, preset) in gvar.OVERSIZED,
+                     'mmParts': ''.join('%08x' % (w & 0xffffffff) for w in (recipe.get('parts') or ()) if isinstance(w, int)),
+                     # 1.55.0: an aircraft standout, added only called with ScooterBrothers (called); a
+                     # mission version's look (mission: the version's model hash for the 3D view, and
+                     # dropped: how many of its parts only another model has, left out)
+                     'called': standout.called(mh, preset),
+                     # CRASH-PRONE: a called aircraft standout is in the ScooterBrothers call category
+                     # players report can crash on call, so its card shows crashWarnText (a warning only)
+                     'crashWarn': standout.called(mh, preset),
+                     **({'mission': fl.hexid(mi[0]), 'dropped': mi[1]}
+                        if (mi := standout.mission(mh, preset)) else {'mission': None, 'dropped': 0})})
+    return tuple(rows)
+
+
 def read(b):
     """What the Garage part can do with a save: its vehicles, its garages and their spots, every property with its
     kind and whether the save owns it, the catalogue with each model's tag and donor, the edition cars, the budgets."""
@@ -6200,32 +6240,7 @@ def read(b):
            # the warning the page puts on a crash-prone card (CRASH_WARN_MODELS / CRASH_WARN_POLICE_SPEC and the
            # ScooterBrothers calls): calm, with a keep-a-backup line (dev_scratch/research/tested-matrix.md)
            'crashWarnText': CRASH_WARN_TEXT}
-    out['standouts'] = []
-    for (mh, preset), recipe in standout.offered():
-        try:
-            row = _standout_build(mh, preset, recipe)
-        except fl.FeatureError:
-            continue
-        # look: a game configuration look (GAME CONFIGURATION LOOKS), config its configuration number for the 3D view
-        out['standouts'].append({'model': fl.hexid(mh), 'preset': fl.hexid(preset), 'name': row['name'],
-                                 'bytes': row['bytes'], 'children': len(row['children']),
-                                 'registered': bool(row['children'] and row['children'][0][1] == S_REGISTRATION),
-                                 'plate': standout.PLATES.get((mh, preset)), 'image': standout.picture(mh, preset),
-                                 'look': (mh, preset) in standout.CONFIG_LOOKS, 'config': standout.config(mh, preset),
-                                 # GAME VARIANTS (1.54.0): a standout from the game's data, not tested on a PS5; its note,
-                                 # and whether it is called with ScooterBrothers rather than driven out (oversized)
-                                 'game': (mh, preset) in standout.GAME, 'note': standout.note(mh, preset),
-                                 'oversized': (mh, preset) in gvar.OVERSIZED,
-                                 'mmParts': ''.join('%08x' % (w & 0xffffffff) for w in (recipe.get('parts') or ()) if isinstance(w, int)),
-                                 # 1.55.0: an aircraft standout, added only called with ScooterBrothers (called); a
-                                 # mission version's look (mission: the version's model hash for the 3D view, and
-                                 # dropped: how many of its parts only another model has, left out)
-                                 'called': standout.called(mh, preset),
-                                 # CRASH-PRONE: a called aircraft standout is in the ScooterBrothers call category
-                                 # players report can crash on call, so its card shows crashWarnText (a warning only)
-                                 'crashWarn': standout.called(mh, preset),
-                                 **({'mission': fl.hexid(mi[0]), 'dropped': mi[1]}
-                                    if (mi := standout.mission(mh, preset)) else {'mission': None, 'dropped': 0})})
+    out['standouts'] = [dict(r) for r in _standouts_catalog()]
     try:
         v = _view(s.text(SEC_INV))
         ctx = _context(s, v)
