@@ -11,7 +11,7 @@
   <a href="#other-platforms-experimental"><img alt="Platforms: PS5, and Xbox, VIctory and Whiplash (experimental)" src="https://img.shields.io/badge/platforms-PS5%20%7C%20Xbox%20%C2%B7%20VIctory%20%C2%B7%20Whiplash%20%28experimental%29-7d2569?style=flat-square&labelColor=302b50"></a>
   <a href="https://savegarage.dev"><img alt="Website: savegarage.dev" src="https://img.shields.io/badge/website-savegarage.dev-fa2889?style=flat-square&labelColor=302b50"></a>
   <a href="https://savegarage.dev/support"><img alt="Support: leave a tip" src="https://img.shields.io/badge/support-leave%20a%20tip-fd5d62?style=flat-square&labelColor=302b50"></a>
-  <a href="https://discord.gg/7EMQKtMX48"><img alt="Discord: join the community" src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=flat-square&labelColor=302b50&logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/savegarage"><img alt="Discord: join the community" src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=flat-square&labelColor=302b50&logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/7EMQKtMX48"><b>Join the official Save Garage Discord</b></a> &nbsp;—&nbsp; ask for help, share
+  <a href="https://discord.gg/savegarage"><b>Join the official Save Garage Discord</b></a> &nbsp;—&nbsp; ask for help, share
   saves and findings, and hear about new releases first.
 </p>
 
@@ -45,17 +45,27 @@ levels, the 100% checklist and more.
   PS5 so far, so the app marks the rest "Experimental, not tested yet". On macOS and Linux an Xbox save goes one way:
   sending it back to an Xbox needs Windows. See [Other platforms](#other-platforms-experimental).
 
-Run it on your own Windows, macOS or Linux computer in one of two ways: **in your web browser** (the web-based
-downloads, for all three) or as a **desktop app** in its own window (an installer for Windows 10 and 11, and a .dmg for
-macOS, notarised by Apple).
-
 > [!IMPORTANT]
 > Official releases come only from this repository's [Releases](https://github.com/NotHGM/save-garage/releases) page,
 > and every one since 1.30.0 is signed with Save Garage's release key. Copies and builds published anywhere else are
 > not made or checked by NotHGM. The website, [savegarage.dev](https://savegarage.dev), links only to those releases
 > and shows [how to check a download](https://savegarage.dev/safety#verify).
+>
+> Save Garage will never ask you to paste a PowerShell command or run a script. Anyone who tells you to is not Save
+> Garage: don't do it, and report them.
 
 <p align="center"><img src="assets/screens/editor-overview.png" alt="The Overview of a save: Lucia and Jason with their strength, cardio and focus levels as rings and the cash they carry, and the BuckMe bank card" width="88%"></p>
+
+## Download
+
+Save Garage comes only from the official [Releases](https://github.com/NotHGM/save-garage/releases/latest) page or from
+**[savegarage.dev/download](https://savegarage.dev/download)**. Run it on your own Windows, macOS or Linux computer in
+one of two ways: **in your web browser** (the web-based downloads, for all three) or as a **desktop app** in its own
+window (an installer for Windows 10 and 11, and a .dmg for macOS, notarised by Apple).
+
+New here? Read [Before you start](#before-you-start), then follow [How to use it](#how-to-use-it) or the illustrated
+[guide on savegarage.dev](https://savegarage.dev/guide). Start small: change a little, send it back and check it loads
+before you change more.
 
 ## What's new in 1.51.0
 
@@ -147,11 +157,12 @@ the compendium, and unlocked every outfit for both characters. Click any shot to
 
 ## Contents
 
-- **Using it:** [What's new in 1.51.0](#whats-new-in-1510) · [What you can change](#what-you-can-change) ·
+- **Using it:** [Download](#download) · [What's new in 1.51.0](#whats-new-in-1510) · [What you can change](#what-you-can-change) ·
   [Vehicles](#vehicles) · [Other platforms](#other-platforms-experimental) · [Before you start](#before-you-start) ·
   [How to use it](#how-to-use-it)
-- **Privacy and updates:** [What leaves your computer](#what-leaves-your-computer) ·
-  [Signing in to GarlicSaves](#signing-in-to-garlicsaves) · [Updates](#updates)
+- **Privacy and updates:** [Safety and security](#safety-and-security) · [What leaves your computer](#what-leaves-your-computer) ·
+  [Signing in to GarlicSaves](#signing-in-to-garlicsaves) · [Use your own jailbroken PS5](#use-your-own-jailbroken-ps5) ·
+  [Updates](#updates)
 - **Help:** [Good to know](#good-to-know) · [Troubleshooting](#troubleshooting) · [Linux notes](#linux-notes) ·
   [Run from source](#run-from-source)
 - **Project:** [Related](#related) · [Community](#community) · [Support, contributing and citing](#support-contributing-and-citing) ·
@@ -198,7 +209,7 @@ is — is in the table below.
 | **Money** | Bank account, Family Savings and cash for Lucia and Jason. Family Savings goes up to about $2,000,000. The bank goes up to what its own money boxes hold at your point in the story, because shops spend from those: $2,000,000 once BuckMe gives the Premium account. An experimental option goes past them with up to 100 extra $85,000 stacks ($8,500,000 more), but the game may not let you spend that money. A second experimental option, **BuckMe pending**, adds spendable money past that tier cap through the bank's own pending-deposit queue (the deposits the game is still clearing into checking), kept in one inventory slot and split into ledger chunks that clear as checking room opens up. Cash goes up to $20,000. | Tested on PS5, and on an Xbox by NeoK182 (Save Garage 1.50.0 on Windows x64, through the Xbox cloud transfer); the $85,000 stacks are experimental, and a player couldn't spend them (issue #8); BuckMe pending deposits are experimental and tested on a PS5 by NexusRisen: the money showed as pending in BuckMe and the game paid it into the account (issue #65) |
 | **Ammo** | Every ammo type each character is carrying, named the way the game names it, with one click to refill to a full load (for example 300 assault rifle rounds), the most the game keeps; where the full load isn't known yet (grenades, sticky bombs, RPG and speargun ammo), up to 9,999. Also lists the weapons each character carries, and adds guns a character doesn't have yet: 15 for Lucia plus the grenade and sticky bomb, and 16 for Jason, each with the kit and default parts the game gives a gun you buy. An experimental panel can also give a character's existing guns every finish (camo or kit) and extra part seen in the reference saves, and fill in the weapons compendium (see [Good to know](#good-to-know)). | Ammo tested on PS5: the game keeps up to a full load and cuts larger amounts back to it. Adding guns tested on PS5: they show up in the loadout, as bought guns do; the finishes, extra parts and compendium discovery are experimental and not tested on a PS5 yet |
 | **Consumables** | Its own tab, next to Ammo: fills Lucia's and Jason's Adrenaline, Zombix, Cigarettes, Macizo Cigars, Driip Vape, Joint and the Vitality and Pure Manifesticks to the most a character carries (3, 5, 40, 3, 2, 1, 5 and 5), one at a time with **Max** or all at once with **Max all consumables**. A character who has none of one gets them too, which takes one inventory slot. | Adrenaline, Zombix, Cigarettes and Macizo Cigars tested on PS5 for both characters (thanks to Cy9oz); the Driip Vape, Joint and Manifesticks not tested yet |
-| **Wardrobe and gear** | <img src="assets/screens/wardrobe-3d-outfit-editor.gif" alt="The 3D Outfit editor: Lucia in 3D trying on clothes from the picker and turning round" width="420"><br>Adds clothing in every colour, makeup, piercings, hair, tattoos, phone cases and mods, weapons, edition items and weapon parts to Lucia's or Jason's inventory, from a catalogue of every item seen in a save, by category with a search, most of them under the game's own names (read from the game's item database). Nothing a character already has is added again, and nothing is worn or fitted: do that in the game. One click adds everything for a character, and **Unlock all clothing for both** picks every garment for Lucia and Jason at once: clothing, accessories and piercings, nothing else. Both leave out story items unless you include them, because a mission can get stuck when its outfit is already owned (the Mud Club race in Chapter 2 among them), and the luxury watches unless you include those: gang hideouts hand them out, and a hideout's watch may not count as picked up when you already own it ([#116](https://github.com/NotHGM/save-garage/issues/116)). Most items were only seen in saves another tool had edited, so the game may drop some; the list says which are from a game-written save, 1,466 garments the game kept on a PS5 among them, and which come from the game's own outfits (Jason's police caps and duty shirt). The page counts what the picks add, because the Autosave can only grow so far (2,080,000 bytes). **Saved outfits** copies ready-made outfits into Lucia's and Jason's outfit slots: the outfits of two finished saves (thanks to slaysohard on Discord for the saves), 18 of Lucia's captured with the Leonida mod menu or built from captured pieces, such as Mall Rats, Prologue, The Cartel Heist, Day Release and three VCIA Takedown looks, and seven of Jason's captured the same way, such as VCIA Takedown, Soldier and Bird in the Hand, and Lucia's bunny pyjamas, built from the game's own outfit data. Each goes into the first empty outfit slot, up to the 10 saved outfits the game shows a character, or replaces one you pick. A slot the game emptied itself (a name left with no garments, which the game doesn't list) counts as empty, so a save showing one outfit in the game no longer reads as full. Cards say what PS5 testing showed (permanent gloves, say, or a prop that stays only when the outfit is worn from a car trunk). The **Outfit editor** builds or changes a saved outfit piece by piece (thanks to marczukmichal): garments, how each is worn (a T-shirt tucked in, say), the name, a copy to another slot or save, and JSON export and import. It writes only garments, names and flags the game has written, and refuses a piece that hid an outfit on a PS5 or two garments for one part of the body, since one bad piece hides the whole outfit in the game. **Equip item by hash** puts one wardrobe garment on or takes it off, for items the in-game wardrobe doesn't list. Under the outfit worn, the Outfit editor can take off an item the game keeps outside the outfit, such as a hat or glasses (thanks to Tushar49). The section has five tabs: Clothing & style, Weapons & gear, Saved outfits, Outfit editor, and Tools & hair. **From 1.51.0 the Outfit editor and Saved outfits show Lucia or Jason in 3D wearing the outfit**, from Save Garage's own models exported from the game's files and hosted at savegarage.dev: every change (a piece added, removed or swapped, Take off and Keep on) shows at once, and the Outfit editor is one simple flow: choose Lucia or Jason, choose one of the outfits (cards with the pieces' pictures), tap clothes to try them on, and Save outfit. The character in 3D is the centre of it, with camera buttons (full body, face, top, legs, shoes) and drag to turn; under it, "What you're wearing" lists each piece with its picture (tap the picture to take it off, with Undo) and one plain status: OK, "Will be added to your wardrobe" (a catalogue piece the character lacks, added in the same save, experimental) or "Won't show in the game" with a Why. The clothes picker has a few categories with icons (tops, bottoms, shoes, hats and masks, glasses, jewellery, underwear and swim, full outfits, other), their kinds once one is picked, a search, and picture tiles with each colour as a round swatch; tapping a worn tile takes it off again. On a phone the picker is a sheet at the bottom. The check runs by itself after each change, so a problem shows on the piece before you save. Everything technical (the name and flag, how each piece is worn, adding a piece by its code, Duplicate to, copy to another save, export and import) is under Advanced options, closed by default. A costume piece the character doesn't own and can't be given (no wardrobe item) is written only inside the game outfit it comes with, or when that outfit allows it (experimental): a player's outfit mixing three such pieces was hidden in the game. High detail is the default on a computer and Light on a phone; keyboard arrows turn the model. A piece without a model is marked "No 3D model", and without the models (or WebGL) the outfit shows as before. A body-slot preview shows which parts of the body an outfit covers and flags two garments for one slot or a garment that hid an outfit on a PS5; garments with a 3D model have View in 3D; and Set photo keeps a screenshot of your own for an outfit on this computer, never uploaded (thanks to NexusRisen). | **Fix Lucia's look after a story hairstyle** (Tools & hair) tested on a PS5 by presidentsdaughter: on a manual save, the 6 piercings stuck in her look were gone in the game (on the Autosave the game had saved over the edit). Removing a character's hair, make-up and tattoos (for shops a full catalogue broke) tested on a PS5 by albi, shadowrx_, Spiker and WWRRRYYYYY: hair and tattoos could be changed in the shops again. Clothing tested on PS5: it shows in the wardrobe once the save loads, and the 1,466 PS5-kept garments stay after the game loads and saves again. Saved outfits tested on PS5 for Lucia and Jason: the game lists them under their names and they can be worn, and with the sixth slot left empty the wardrobe lists all ten ("10/10 outfits created"). Writing an outfit into a slot the game emptied is not tested on a PS5 yet. Lucia's bunny pyjamas (Overnight Charges, from the game's own outfit data) tested on a PS5: listed and wearable. Jason's police caps and duty shirt (from the game's own outfit data) are not tested on a PS5 yet: the game may drop them. Weapon variants tested on a PS5 by Necrul: with their unlock state set (1.44.1), they can be equipped at the weapon locker. The other items, and whether everything stays after the game saves and loads again, not tested yet. The Outfit editor is experimental: outfits written by the contributor's first version showed in a PS5 wardrobe and could be worn, and 1.50.0's editor is tested on a PS5 by pxrpxo: Lucia's bunny pyjamas with a police belt and gloves added in it showed in the game and could be worn. The checks added in 1.51.0 aren't tested on a PS5 yet. Its Take off tested on a PS5: Lucia's also-worn glasses came off and stayed off after the game saved and loaded again (a hat isn't tested yet). An outfit can hold up to 60 garments, tested on a PS5: outfits of 42 garments (Lucia) and 60 (Jason), copied from a game-written 100% save, are listed and can be worn. The game listed them under their own names (the Nudist outfits), not as "Outfit"; they undress the character, and the anatomy stays covered. Players on Discord report that lying down on a bed and getting up again shows it outside the wardrobe (not tested by us). Equip item by hash is experimental: only the vest is checked against game-written saves; in a PS5 test Jason's sports gloves didn't show (they are now refused), and in another Jason wore the Senator mask when the save loaded but not after the game saved and loaded again. Masks and some face items come off when the game saves and loads again; add the outfit with the mask to a car trunk, or wear it from the wardrobe |
+| **Wardrobe and gear** | <img src="assets/screens/wardrobe-3d-outfit-editor.gif" alt="The 3D Outfit editor: Lucia in 3D trying on clothes from the picker and turning round" width="420"><br>Adds clothing in every colour, makeup, piercings, hair, tattoos, phone cases and mods, weapons, edition items and weapon parts to Lucia's or Jason's inventory, from a catalogue of every item seen in a save, by category with a search, most of them under the game's own names (read from the game's item database). Nothing a character already has is added again, and nothing is worn or fitted: do that in the game. One click adds everything for a character, and **Unlock all clothing for both** picks every garment for Lucia and Jason at once: clothing, accessories and piercings, nothing else. Both leave out story items unless you include them, because a mission can get stuck when its outfit is already owned (the Mud Club race in Chapter 2 among them), and the luxury watches unless you include those: gang hideouts hand them out, and a hideout's watch may not count as picked up when you already own it ([#116](https://github.com/NotHGM/save-garage/issues/116)). Most items were only seen in saves another tool had edited, so the game may drop some; the list says which are from a game-written save, 1,466 garments the game kept on a PS5 among them, and which come from the game's own outfits (Jason's police caps and duty shirt). The page counts what the picks add, because the Autosave can only grow so far (2,080,000 bytes). **Saved outfits** copies ready-made outfits into Lucia's and Jason's outfit slots: the outfits of two finished saves (thanks to slaysohard on Discord for the saves), 18 of Lucia's captured with the Leonida mod menu or built from captured pieces, such as Mall Rats, Prologue, The Cartel Heist, Day Release and three VCIA Takedown looks, and seven of Jason's captured the same way, such as VCIA Takedown, Soldier and Bird in the Hand, and Lucia's bunny pyjamas, built from the game's own outfit data. Each goes into the first empty outfit slot, up to the 10 saved outfits the game shows a character, or replaces one you pick. A slot the game emptied itself (a name left with no garments, which the game doesn't list) counts as empty, so a save showing one outfit in the game no longer reads as full. Cards say what PS5 testing showed (permanent gloves, say, or a prop that stays only when the outfit is worn from a car trunk). The **Outfit editor** builds or changes a saved outfit piece by piece (thanks to marczukmichal): garments, how each is worn (a T-shirt tucked in, say), the name, a copy to another slot or save, and JSON export and import. It writes only garments, names and flags the game has written, and refuses a piece that hid an outfit on a PS5 or two garments for one part of the body, since one bad piece hides the whole outfit in the game. **Equip item by hash** puts one wardrobe garment on or takes it off, for items the in-game wardrobe doesn't list. Under the outfit worn, the Outfit editor can take off an item the game keeps outside the outfit, such as a hat or glasses (thanks to Tushar49). The section has five tabs: Clothing & style, Weapons & gear, Saved outfits, Outfit editor, and Tools & hair. **From 1.51.0 the Outfit editor and Saved outfits show Lucia or Jason in 3D wearing the outfit**, from Save Garage's own models exported from the game's files and hosted at savegarage.dev: every change (a piece added, removed or swapped, Take off and Keep on) shows at once, and the Outfit editor is one simple flow: choose Lucia or Jason, choose one of the outfits (cards with the pieces' pictures), tap clothes to try them on, and Save edits to this save, which writes the outfit together with your other edits (the same as the bar at the bottom of the page). The character in 3D is the centre of it, with camera buttons (full body, face, top, legs, shoes) and drag to turn; under it, "What you're wearing" lists each piece with its picture (tap the picture to take it off, with Undo) and one plain status: OK, "Will be added to your wardrobe" (a catalogue piece the character lacks, added in the same save, experimental) or "Won't show in the game" with a Why. The clothes picker has a few categories with icons (tops, bottoms, shoes, hats and masks, glasses, jewellery, underwear and swim, full outfits, other), their kinds once one is picked, a search, and picture tiles with each colour as a round swatch; tapping a worn tile takes it off again. On a phone the picker is a sheet at the bottom. The check runs by itself after each change, so a problem shows on the piece before you save. Everything technical (the name and flag, how each piece is worn, adding a piece by its code, Duplicate to, copy to another save, export and import) is under Advanced options, closed by default. A costume piece the character doesn't own and can't be given (no wardrobe item) is written only inside the game outfit it comes with, or when that outfit allows it (experimental): a player's outfit mixing three such pieces was hidden in the game. High detail is the default on a computer and Light on a phone; keyboard arrows turn the model. A piece without a model is marked "No 3D model", and without the models (or WebGL) the outfit shows as before. A body-slot preview shows which parts of the body an outfit covers and flags two garments for one slot or a garment that hid an outfit on a PS5; garments with a 3D model have View in 3D; and Set photo keeps a screenshot of your own for an outfit on this computer, never uploaded (thanks to NexusRisen). | **Fix Lucia's look after a story hairstyle** (Tools & hair) tested on a PS5 by presidentsdaughter: on a manual save, the 6 piercings stuck in her look were gone in the game (on the Autosave the game had saved over the edit). Removing a character's hair, make-up and tattoos (for shops a full catalogue broke) tested on a PS5 by albi, shadowrx_, Spiker and WWRRRYYYYY: hair and tattoos could be changed in the shops again. Clothing tested on PS5: it shows in the wardrobe once the save loads, and the 1,466 PS5-kept garments stay after the game loads and saves again. Saved outfits tested on PS5 for Lucia and Jason: the game lists them under their names and they can be worn, and with the sixth slot left empty the wardrobe lists all ten ("10/10 outfits created"). Writing an outfit into a slot the game emptied is not tested on a PS5 yet. Lucia's bunny pyjamas (Overnight Charges, from the game's own outfit data) tested on a PS5: listed and wearable. Jason's police caps and duty shirt (from the game's own outfit data) are not tested on a PS5 yet: the game may drop them. Weapon variants tested on a PS5 by Necrul: with their unlock state set (1.44.1), they can be equipped at the weapon locker. The other items, and whether everything stays after the game saves and loads again, not tested yet. The Outfit editor is experimental: outfits written by the contributor's first version showed in a PS5 wardrobe and could be worn, and 1.50.0's editor is tested on a PS5 by pxrpxo: Lucia's bunny pyjamas with a police belt and gloves added in it showed in the game and could be worn. The checks added in 1.51.0 aren't tested on a PS5 yet. Its Take off tested on a PS5: Lucia's also-worn glasses came off and stayed off after the game saved and loaded again (a hat isn't tested yet). An outfit can hold up to 60 garments, tested on a PS5: outfits of 42 garments (Lucia) and 60 (Jason), copied from a game-written 100% save, are listed and can be worn. The game listed them under their own names (the Nudist outfits), not as "Outfit"; they undress the character, and the anatomy stays covered. Players on Discord report that lying down on a bed and getting up again shows it outside the wardrobe (not tested by us). Equip item by hash is experimental: only the vest is checked against game-written saves; in a PS5 test Jason's sports gloves didn't show (they are now refused), and in another Jason wore the Senator mask when the save loaded but not after the game saved and loaded again. Masks and some face items come off when the game saves and loads again; add the outfit with the mask to a car trunk, or wear it from the wardrobe |
 | **Garage** | <img src="assets/screens/garage-mod-shop.gif" alt="The Mod shop on a Chavos XS: a front bumper, roof rack, rims and paint swapped on the car in 3D" width="420"><br>Every car it can add, by name, is under [Vehicles](#vehicles). Parks cars in free spots of the garages the save owns, picked from the game's vehicles, each in a spot you can choose; adds the three edition cars (the GTA+ Elegy, the Ultimate Edition Dominator Buggy and the '55 Stanier); gives garages and properties, with the $0 "Vice City Real Estate" record the game writes for a purchase; and changes the plate of a car parked in your garages. The Tempesta and the '19 Buffalo can come with a police look, a patrol car's markings and light bar. Every police and emergency look has its own **Police & emergency** tab: cards in groups (Police, Sheriff and highway patrol, Slicktops, Fire and EMS, Other), each with its base model, the game's configuration number, its roof light bar or none, and whether a PS5 has tested it, added with a spot like any car. Every one of these police and emergency looks is added with Experimental off (from 1.51.0), each card still saying whether a PS5 has tested it. Its 3D preview shows the car in a showroom (clear-coated paint, studio light, a floor with a shadow, a turntable) from the Save Garage 3D assets when their address is set: the car's own police configuration, with its light bar flashing, painted in any colour of the car's palette, in high detail on a desktop or a lighter version for phones; otherwise, when the models have no car for it, the list says so (No 3D model yet). Three of the game's own police cars from its Law & Order set can be added the same way, without the tracker the game gives them: the Enforcer Coquette, the Valiant Tempesta and the Alpha Bison (research by someasshole). Also with Experimental on, under **Edition & Special**, 54 **Standout vehicles**, the game's standout looks of ordinary cars (Yago's Elegy, the Purple Drank Emerus, Dre'Quan's Widebody Dubsta and more), each with its own parts and wheels and a photo, into a free spot of a garage the save already owns (recipes, PS5 tests and photos by DKSus17). So can 21 more police and emergency looks read from the game's own vehicle data, each named with the game's configuration number, among them slicktops (police cars with no roof light bar: the Tempesta, Bison 1800, '19 Buffalo, Gauntlet Hellfire and '07 Buffalo), four Stanier G2 patrol cars, an ambulance and the Pumper fire truck. Cars it adds or puts in as a replacement come without a tracker, and **Remove tracker** takes the tracker out of a car parked in your garages that has one (one added by an earlier version or another editor, or one the game gave a tracker of its own), since a mod shop can refuse a car with a tracker (thanks to someasshole, whose research found what a tracker is in a save). An experimental switch unlocks tracker removal early, so a mod shop customises cars with an advanced tracker before Randy's Mamba mission. **From 1.51.0 the 3D editor tab** shows every car parked in your garages and every car you're adding in 3D, from Save Garage's own models (clear-coated paint in the car's real colour, see-through glass, chrome, decals for liveries, high detail on a computer), and lets you pick its bumpers, spoiler, skirts, hood, exhaust, wheels, livery and the rest of the game's own parts for that model, one part per slot, shown on the car at once; saving writes them into the car's record the way the game writes a mod-shop purchase (experimental, not tested on a PS5 yet). Paint colours are shown only. Up to 40 vehicles, as the game allows. Safehouses, impound lots and garages that are never on sale are behind the Experimental switch at the top of the Garage tab. Nothing is bought and no money is spent. | A car added with a record tested on PS5: the game delivered it. The police Tempesta and '19 Buffalo tested on PS5: they arrive with the police look and can be fuelled. The Enforcer Coquette tested on a PS5 by someasshole, built TwistIt's way; the Enforcer Coquette and the Valiant Tempesta added by Save Garage tested on a PS5 too: delivered and working. The Alpha Bison not tested on a PS5 yet. Of the police and emergency looks from the game's vehicle data, the '19 Buffalo slicktop (config 7) tested on a PS5: delivered and working; the others not tested on a PS5 yet. Mods and liveries written by the 3D editor are experimental and not tested on a PS5 yet: what they write is what the game writes for a mod-shop purchase in its own saves. Trackers: up to 1.49.0 Save Garage added 33 models with a tracker in their record (the V-STR, the Toros and the Police '19 Buffalo among them) and the police Tempesta with a tracker row; taking a car's tracker out made a mod shop accept it, tested on a PS5 by someasshole. Adding cars without one tested on a PS5: a Toros, a V-STR and a Police '19 Buffalo added on a save from before Randy's Mamba mission each went into a mod shop with no tracker message. Remove tracker tested on a PS5: a Toros 1.49.0 added with a tracker, which a mod shop had refused, went in after Remove tracker, and so did the police '19 Buffalo and police Tempesta. A car the game builds for the first time may still get a tracker of its own, which Remove tracker takes out once the game has saved the car. The Standout vehicles tested on a PS5 by DKSus17 (4 Dec 2026): all of them loaded, worked and stayed after saving and reloading, added by his pull request on the 1.45.0 writer with their trackers; added without a tracker, as this version does, not tested on a PS5 yet (experimental). The Rhino Tank, Brigade, '20 Marshall and '92 Patriot tested on PS5: call them with the phone's vehicle app. Tracker removal tested on PS5 on a Chapter 3 save (a car Save Garage added could be modded); it is experimental because Randy may not offer that mission afterwards. Changing a parked car's plate tested on PS5. Since 1.51.0 every car shows the plate its record holds ("No plate saved" for the game's BOB RU placeholder, "No plate yet" for a car without a record), and Customize opens a plate editor on every parked car with a record: a placeholder plate or a street-form record can be changed too, but that isn't tested on a PS5 yet (experimental). A plate for a car you add: a record can carry one of the game's 923 `plate_text` part words (20 of the 56 donor records do), which stands for a fixed plate string and which the game shows instead of the plate bytes, so a plate written without removing it was lost; Save Garage now takes that word out whenever you give a plate (PS5 Pro, system software 14.40.00.05, 6 Dec 2026: a parked Comet S2 with the word dropped showed `GT3 RSS` when called with the phone, a Comet S2 look added with a plate and a car carried over with a plate kept theirs; an add without a plate keeps the build's word). The other cars, properties and parking spots not tested yet; the properties behind the switch are experimental |
 | **Stats** | 90 stats named the way the game's own stats screens name them: 100% completion, time played, health, stamina and focus overpowers and buffs, distance, money earned, wanted stars, kills, shots fired, vehicles stolen, fish caught and more. Each one has a sensible maximum: the game's own total where there is one (130 stunt jumps, 80 challenges, 8 vaults), otherwise a cap far above a long playthrough. Times stop at 596 hours per character, because the game's clock wraps past about 1,193 hours for both together. | Tested on PS5, except distances and the story and styles percentages; a PS5 showed 9,999 hours as 454, and 596 hours as written |
 | **Trophy counters** | Stunts, challenges, discoverables, collectibles, collectible cards and vaults robbed. | Tested on PS5 |
@@ -540,6 +551,27 @@ The same steps with pictures, and a fix for every error message, are in the
 Start small: change a couple of things, send the save back and check it loads before you change more. If a save
 won't load, delete it on the PS5, click **Put the originals back** and send again.
 
+## Safety and security
+
+Save Garage is **free and open source** under the GPL-3.0, so anyone can read exactly what it does. It comes from one
+place only: the [Releases](https://github.com/NotHGM/save-garage/releases) page here, or
+[savegarage.dev](https://savegarage.dev). It will never ask you to paste a command into PowerShell or a terminal, and
+there is no script to run by hand. A zip, a "build" or an installer posted anywhere else, or anything that tells you to
+run a command, is not from NotHGM and may be malware. See [how to check a download](https://savegarage.dev/safety#verify).
+
+**Your PlayStation Network password is never asked for.** For a PS5 save you approve a one-time GarlicSaves device
+authorisation on GarlicSaves' own site; Save Garage never sees or stores your PSN sign-in. To send a PS5 save back, the
+save and the PlayStation account ID it is signed for go to the crypto service only for the moment it re-signs the save,
+held in memory, not stored and not logged (a backup at savegarage.dev may stand in only while GarlicSaves is down, and
+you can switch it off). Nothing else about you or your saves is uploaded. The full detail is in
+[What leaves your computer](#what-leaves-your-computer).
+
+**Nothing is for sale and nothing is locked.** Every feature is in the free download, and tips unlock nothing. Anyone
+selling Save Garage, a "pro" or "premium" version, or a save "with features", is not NotHGM. If something claims to be
+Save Garage and asks for a login or a command, don't run it, and if you already did, run a malware scan and change the
+passwords you used. Report fakes on the [Discord](https://discord.gg/savegarage) or by
+[opening an issue](https://github.com/NotHGM/save-garage/issues).
+
 ## What leaves your computer
 
 Your save is encrypted with a key that never leaves the PS5, so Save Garage sends the encrypted save to the
@@ -629,6 +661,66 @@ takes `"garlicSaves"` out of `config.json`); it doesn't tell GarlicSaves. To use
 **When GarlicSaves refuses the sign-in.** If GarlicSaves turns the key down (the sign-in was turned off or has
 expired), the download, edit or send stops with "GarlicSaves refused your sign-in", the top of the page says "GarlicSaves
 sign-in refused", and a **Sign in again** button gets you a new key.
+
+## Use your own jailbroken PS5
+
+From 1.56.0 ([#200](https://github.com/NotHGM/save-garage/issues/200)), if you have a jailbroken PS5 of your own,
+Save Garage can use it for the work GarlicSaves' worker consoles do: the transfer keys for pairing, downloading and
+sending back, and decrypting and encrypting your saves. That eases GarlicSaves, and your saves don't leave your home
+network for those steps. It works through the save helper of earthonion's
+[GarlicTransfer](https://github.com/earthonion/GarlicTransfer), which runs on that PS5; Save Garage only connects to it
+(`engine/localworker.py`, written from GarlicTransfer's own client).
+
+**What you need.**
+- A jailbroken PS5 running GarlicTransfer's helper. How to start it is in
+  [GarlicTransfer's README](https://github.com/earthonion/GarlicTransfer#readme); Save Garage doesn't do that part.
+  It can be the PS5 you play on or another one.
+- That PS5 on the same home network as this computer. The helper listens on two ports, 9022 for the keys and 9023 for
+  save jobs, and speaks plain TCP without encryption or a password, so it is for your home network only. Save Garage
+  takes a private address (like 192.168.x.x or 10.x.x.x) or a computer name that stands for one, and nothing else.
+- For decrypting and encrypting too: an official Save Garage download and the key file (Other platforms, Download
+  the key file). Your PS5 does the part only a PS5 can do (opening and sealing the save), and Save Garage does the
+  rest on this computer with those keys. Without them, your PS5 gives the transfer keys only, and GarlicSaves still
+  decrypts and encrypts.
+
+**Steps.**
+1. Start GarlicTransfer's helper on the PS5 and note the PS5's IP address (Settings, Network, Connection Status).
+2. In Save Garage, go to the Sign in step and open **Use my own jailbroken PS5**. Switch on **Use my own jailbroken PS5
+   (GarlicTransfer helper)** and type the address. Leave the ports at 9022 and 9023 unless you changed them in the
+   helper.
+3. Pick **Use it first** (your PS5 does the work, and GarlicSaves steps in only when it doesn't answer or fails) or
+   **Only when GarlicSaves is busy** (GarlicSaves goes first, and your PS5 steps in when GarlicSaves is busy, slow or
+   down).
+4. Click **Test connection**. It connects to both ports for a few seconds and says what answered: the job port must
+   greet as GarlicTransfer's helper for PS5, and the key port must take the connection. Nothing is asked of either.
+   If something fails it says what, for example nothing listening there, no answer, or something else on that port.
+5. Click **Save**. It is saved in `config.json` and used from the next step on, without a restart (it can't be changed
+   while a download, an edit or a send runs).
+
+With **Use it first** and the key file in place, you don't need a GarlicSaves sign-in at all: the Sign in step says you
+can carry on without one. Sign in anyway if you want GarlicSaves to step in when your PS5 can't.
+
+**Who does what.** With Use it first: your PS5, then GarlicSaves, then Save Garage's backup service (only while its
+switch is on). With Only when GarlicSaves is busy: GarlicSaves, then your PS5, as before 1.56.0; the backup service
+isn't used. While a save job runs, the page says "Your PS5 is working on it"; afterwards it says when your PS5 did part
+of the job, and Show details lists each step ("Your PS5: decrypt finished", "Key service: your PS5 answered in 0.4 s",
+or why your PS5 couldn't and GarlicSaves did it). Before the delete step of a send-back, Save Garage checks your PS5's
+helper first: when it answers, the send-back goes ahead even while GarlicSaves is busy.
+
+**Limits.**
+- Not tested on a PS5 through the app yet. The helper's protocol is GarlicTransfer's `garlic-local-v1` as of its
+  release 0.4.15; a later helper that changes it is refused at the greeting rather than half used.
+- Home network only: no internet addresses, no URLs, no port forwarding. A VPN that gives the PS5 a private address
+  works only if this computer can reach it directly.
+- The PS5 has to stay on (not in rest mode) and keep the helper running while Save Garage uses it. A send-back still
+  needs the PS5 you play on to use Data Transfer as usual.
+- A job the helper is running can't be called back: Cancel stops Save Garage waiting for it, and what it sends back
+  afterwards is thrown away.
+- Switching it off (the same switch) goes back to GarlicSaves at once; the address is kept for next time.
+
+The setting is kept in `config.json` as
+`"worker": {"mode": "local", "host": "192.168.1.50", "keyPort": 9022, "jobPort": 9023, "use": "first"}`. A setting
+written by hand before 1.56.0, without `"use"`, keeps working as Only when GarlicSaves is busy.
 
 ## Updates
 
@@ -760,6 +852,11 @@ backups or GarlicSaves sign-in.
   gear button does it (**Show owned garments in the wardrobe**). In our own played saves no owned garment is ever at
   0. Thanks to Flailes (pull request #100), whose PS5 kept the change for 138 garments; that they then show in the
   wardrobe isn't confirmed yet.
+- **You can't play as an NPC.** A GTA VI save only ever stores Lucia or Jason as the character you play, and their
+  models are built into the game with their own faces, bodies and clothing, so no save edit can turn you into an NPC.
+  Save Garage can dress a lead to look like an NPC (the Wardrobe's "Worn by other characters" pieces), but it can't
+  change who the character is. The only way to appear as an NPC is a live mod menu or trainer on a jailbroken console,
+  and that lasts only while the game runs; it isn't kept in the save. Any save sold as "play as an NPC" is faking it.
 - **Consumables go up to the most the game has been seen to save.** The save keeps no limit for them, so Save Garage
   writes the highest amounts the game wrote itself, never more: 3 Adrenaline, 5 Zombix, 40 cigarettes (two packs) and
   3 Macizo Cigars, the same for both characters in our own game saves, from the earliest on, and in two finished saves
@@ -825,6 +922,14 @@ backups or GarlicSaves sign-in.
 - **Trophies can't be written by a save editor.** Spending money you added still unlocks money trophies the normal way.
   Trophy-hunting sites such as PSNProfiles may flag trophies earned with a save editor.
 - **Online play isn't affected.** Save Garage edits story-mode saves only.
+- **Which item to pick when the PS5 asks what to transfer.** When you send a save back, the PS5's Data Transfer asks
+  what to take: tick **User data** only and leave **Console Settings** unticked. On a PS5 in Italian, Data Transfer
+  is **Impostazioni**, **Sistema**, **Software di sistema**, **Trasferimento dei dati**, and the option to leave
+  unticked is **Impostazioni della console**. When you pair, pick **Save Garage Pairing**; when you send back, pick
+  **Save Garage**.
+- **PC saves aren't supported.** Save Garage edits PS5 saves through Data Transfer, and opens Xbox Series, VIctory and
+  Whiplash saves with "Open a save on this computer" (see [Other platforms](#other-platforms-experimental)). Saves from
+  other PC builds or PC ports of the game can't be opened or sent anywhere.
 
 ## Troubleshooting
 
@@ -836,7 +941,9 @@ More answers, named after the exact messages the app shows, are in the
 | Problem | Fix |
 |---|---|
 | The PS5 doesn't list Save Garage Pairing | Check the PS5 and computer are on the same network, and that your firewall allows TCP 1004-1005 and UDP 1006 from the PS5. |
-| The PS5 says it can't find the other console (CE-112025-1) when pairing | The PS5 couldn't reach this computer. On Windows, set the network to **Private** and allow Python through the firewall on private networks. Check that your firewall allows TCP 1004-1005 and UDP 1006 from the PS5 (on Linux, see [Linux notes](#linux-notes)). Keep the PS5 and the computer on the same home network: no guest Wi-Fi, no VPN on the computer and no client isolation on the router. Open Data Transfer on the PS5 within 5 minutes of clicking **Start pairing**, because pairing waits only that long. |
+| The PS5 says it can't find the other console (CE-112025-1) when pairing | The PS5 couldn't reach this computer. What helped other players, in order: click **Start pairing** first, then open Data Transfer on the PS5 within 5 minutes (back out and open it again if the PS5 already shows the error). Let Save Garage through the firewall: on Windows, set the network to **Private** and use **Allow Save Garage through Windows Firewall** on the Pair step; on a Mac, see the next row; on Linux, see [Linux notes](#linux-notes). Use your home network, not guest, school, college or hotel Wi-Fi, which keep devices apart (client isolation), and no VPN on the computer. Test with the PS5 and the computer both on your phone's hotspot: if that works, the router is the cause, and pairing only has to work once. Still not working: **Forget pairing** on the Pair step, restart the PS5 and Save Garage, and pair again. Since 1.56.0 the details of a failed pairing say whether the PS5's search reached the computer. |
+| Mac: the PS5 doesn't find Save Garage when pairing or sending back | Open System Settings, then Network, then Firewall. If it's on, click Options, turn off **Block all incoming connections**, and set Save Garage (or Python, for the zip version) to allow incoming connections. Then open Privacy & Security, then Local Network, and turn on Save Garage (or Terminal, for the zip version, macOS 15 and later). Close Save Garage and open it again. More in [docs/transfer-network.md](docs/transfer-network.md). |
+| **Allow Save Garage through Windows Firewall** says "The firewall rules couldn't be added" | Since 1.56.0 the card says why: the permission prompt left open, an account that can't become administrator, an organisation's policy that ignores local rules, the firewall service stopped, or another firewall (McAfee, Norton and others) in charge. It also shows how to add the rules by hand: Windows Security, Firewall & network protection, Allow an app through firewall, Change settings, Allow another app, then Save Garage's python.exe with Private ticked; or the PowerShell command it shows, in Terminal (Admin). |
 | Pairing or sending fails at once with a permission error | On Linux, ports below 1024 need permission. See [Linux notes](#linux-notes). |
 | Ports 1004 to 1006 are in use | Close any other save-transfer tool or second copy of Save Garage. |
 | The PS5 says there's nothing to transfer (CE-120064-3), or sending back says "The PS5 stopped before any file arrived" | A GTA VI save is still on the console. Delete it, then open Data Transfer again. The Japan-only PS5 Digital Edition 日本語専用 can also refuse a send-back for another reason: from 1.37.0, download once, even if no GTA VI save is found, then send back again. |
@@ -853,7 +960,10 @@ More answers, named after the exact messages the app shows, are in the
 | Version 1.29.1 or older stops with "GarlicSaves isn't accepting key requests from Save Garage's shared key" | GarlicSaves revoked that key. Update to 1.30.0 or newer and sign in to GarlicSaves. |
 | A download stops with "The PS5 didn't answer" | Go back to the PS5 home screen, close any other save-transfer tool so Data Transfer is free, and try again. |
 | Sending back stops or the PS5 goes into rest mode after you pressed its power button | Don't press your PS5's power button when sending back. When the PS5 asks you to press the power button on the other PS5, that's Save Garage, and it does this by itself. Turn the PS5 on again, open Data Transfer and pick Save Garage again; if the page no longer waits for the PS5, click Send save to PS5 first. Only a download needs your PS5's power button. |
-| A download stops with "The power-button wait timed out" | Download again, and when the app asks, hold the PS5 power button for about one second within about 5 minutes, then let go. It beeps after you let go; holding it longer turns the PS5 off. |
+| A download stops with "The power-button wait timed out" | Download again, and when the app asks, press the power button on the PS5 itself (not the PS button on the controller) for about one second within about 5 minutes, then let go. It beeps after you let go; holding it longer turns the PS5 off. |
+| A download stops with "Your PS5 didn't count the power button press" (result 0x12) | The PS5's own wait for its power button ran out (its answer is AUTH_TIMEOUT). Go to the PS5 home screen as the user with the GTA VI save, with the game closed, download again and press the power button as soon as the app asks. If the press does nothing, restart the PS5 from its Power menu (Control Center, Power, Restart PS5), then download again; still the same, Forget pairing and pair again. |
+| A download stops with "Your PS5 closed the connection at the power button step" | The PS5 went into rest mode or turned off while the app waited for its power button, often from holding the button too long. Restart the PS5 fully (Control Center, Power, Restart PS5), wait for the home screen, then download again and press the button for about one second. Trying again before the PS5 is back on can't work, so the app doesn't retry by itself. |
+| The power button step does nothing | After about 90 seconds the app lists what to check: the PS5 on its home screen and not in rest mode, GTA VI closed, the button on the console pressed for about one second. Then Cancel, restart the PS5 from its Power menu and download again. On a PS5 that was just reset or set up, sign in with the account that has the GTA VI save and pair again first. |
 | The bottom of the page says "Update failed" | Nothing changed: Save Garage stays on the version you have. A download that didn't finish or failed a check is tried again at the next check (or click Check for updates); a version that didn't start isn't tried again. You can always download the new version yourself from [Releases](https://github.com/NotHGM/save-garage/releases/latest). `update/update.log` in the data folder says what happened. |
 | Mac desktop app: **Download the Xbox files**, **Export the file** or another download does nothing | Up to 1.53.1, the Mac app's window didn't hand downloads to macOS (the browser version and the Windows app are fine). The next version of the Mac app fixes it, saving each file straight to **Downloads**. Until then: click **Save edits**, choose **View**, then **Open in Browser** (Shift-Command-O), keep the app open, and click the download again in the browser, which saves it to **Downloads**. Save Garage also keeps the last 12 exports, the Xbox zip included, in `~/Library/Application Support/SaveGarage/platform/exports/`, one folder each: the file is called `file`, and `info.json` holds its real name (such as `SARC0001-xbox.zip`). **Help**, then **Open the Data Folder** in the app opens that folder. |
 | The Linux `SaveGarage` folder is gone after a power cut during an update | Rename `.SaveGarage.backup` (named after your folder), next to where it was, back to `SaveGarage`. |
@@ -920,7 +1030,7 @@ signs `SHA256SUMS.txt` with the release key and checks the signature the way the
 ## Community
 
 Save Garage has an official Discord: a place to ask for help, share saves and findings, and hear about new releases.
-Everyone's welcome — **[discord.gg/7EMQKtMX48](https://discord.gg/7EMQKtMX48)**.
+Everyone's welcome — **[discord.gg/savegarage](https://discord.gg/savegarage)**.
 
 ## Support, contributing and citing
 
@@ -929,8 +1039,12 @@ Everyone's welcome — **[discord.gg/7EMQKtMX48](https://discord.gg/7EMQKtMX48)*
 - **Problems and ideas:** open an [issue](https://github.com/NotHGM/save-garage/issues/new/choose); the form asks for what helps. Never attach a save
   file: it contains your PlayStation account ID. Security or privacy problems go privately, as
   [SECURITY.md](SECURITY.md) explains.
-- **Pull requests:** one topic each, story mode only. [CONTRIBUTING.md](CONTRIBUTING.md) covers what a pull request
-  needs, and the template has the checklist.
+- **Pull requests:** one small topic each, story mode only, with the full test results, a console test (or a plain
+  "not tested on a console") for anything written to a save, and the AI tools used, if any.
+  [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and says whether pull requests are open right now, and the template
+  has the checklist.
+- **Nobody from Save Garage will ask you to paste a command or run a script.** Comments that do are malware: don't run
+  them, and report them.
 - **Citing:** if you use Save Garage or its findings about the save format in your own work, cite it from
   [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button gives APA and BibTeX).
 
@@ -941,7 +1055,7 @@ Everyone's welcome — **[discord.gg/7EMQKtMX48](https://discord.gg/7EMQKtMX48)*
 | Project | By | Licence | What Save Garage uses |
 |---|---|---|---|
 | **[gta6-save-editor](https://github.com/CoreyLyu76/gta6-save-editor)** | [CoreyLyu76](https://github.com/CoreyLyu76) | GPL-3.0 | Save Garage started from it: the local service, the money editor and the GarlicSaves client. |
-| **[GarlicTransfer](https://github.com/earthonion/GarlicTransfer)** | [earthonion](https://github.com/earthonion) | GPL-3.0 | Save Garage uses its PS5 Data Transfer code and signs in to GarlicSaves the way it does. |
+| **[GarlicTransfer](https://github.com/earthonion/GarlicTransfer)** | [earthonion](https://github.com/earthonion) | GPL-3.0 | Save Garage uses its PS5 Data Transfer code, signs in to GarlicSaves the way it does, and talks to its save helper on your own jailbroken PS5 the way its local worker client does. |
 | **[GTA-VI-61-CheatCodes-Unlocker](https://github.com/Eizovoid/GTA-VI-61-CheatCodes-Unlocker)** | [EizoVoid](https://github.com/Eizovoid) | GPL-3.0 | Save Garage unlocks the 61 story cheats with its list of where the save keeps each one. |
 | **[gta6-ps5-to-victory](https://github.com/Noamb15/gta6-ps5-to-victory)** | [Noamb15](https://github.com/Noamb15) | MIT | Save Garage reads and writes the game's save container with code ported from it, for saves from an Xbox, VIctory and Whiplash. |
 
@@ -949,6 +1063,9 @@ The app also links to **[xbox-cloud-save-downloader](https://github.com/ardax12/
 [ardax12](https://github.com/ardax12) (MIT), without including it.
 
 ### Contributors
+
+Save Garage is built and run by HGM, together with the contributors below who open pull requests and share their
+testing. Thank you to everyone who has sent in a fix, a save or a console test.
 
 | Contributor | What they did | Pull requests and issues |
 |---|---|---|
@@ -962,6 +1079,9 @@ The app also links to **[xbox-cloud-save-downloader](https://github.com/ardax12/
 | **[Tushar49](https://github.com/Tushar49)** | Taking off items the game keeps outside the outfit, from the Outfit editor, and room for 60 garments in one outfit. | [#114](https://github.com/NotHGM/save-garage/pull/114), [#115](https://github.com/NotHGM/save-garage/pull/115) |
 | **[Zhiuannnn](https://github.com/Zhiuannnn)** | Handing a GarlicSaves save job that stays queued or times out to the backup service, instead of ending with an internal error. | [#122](https://github.com/NotHGM/save-garage/pull/122) |
 | **slaysohard** (on Discord) | The fully unlocked save used to research garages, clothing, properties, the bank tier and the full map. | |
+
+A special thank-you to **PxrpXO** for her work on and testing of Save Garage
+([TikTok](https://www.tiktok.com/@pxrpelina)). If you visit, please be kind and respectful, and don't spam her.
 
 The research, saves, reports and tests behind Save Garage, and where its artwork, fonts and icons come from, are
 credited in [CREDITS.md](CREDITS.md).

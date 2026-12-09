@@ -184,6 +184,24 @@ BUNDLED = {w: [o for o in D.OUTFITS if o['who'] == w and not o.get('story')] for
 # the story outfits (outfitdata 'story', 1.53.0: the game's own looks, STORY OUTFITS below): whole outfits and labels like
 # the bundled ones, but their states are only evidence for those garments in those states (story_states)
 STORY = {w: [o for o in D.OUTFITS if o['who'] == w and o.get('story')] for w in WHO}
+# BARE / "Remove all clothing" (1.56.0, experimental, the page's one-click preset): the game's own Nudist outfit for
+# this character, which is the closest valid bare look the game actually stores. There is no true "nothing equipped" the
+# game keeps (an empty outfit record is not a worn state), so the preset writes the game's Nudist costume pieces, the
+# flag-0 ones (outfitdata.py, "Undresses the character; the game may put underwear back after a load or cutscene"). They
+# are a whole bundled game outfit (ev.whole_kits), so the not-owned rule leaves the costume pieces alone and the label
+# "Nudist" is a bundled label: the preset goes through check() cleanly, with nothing to acknowledge. Reversible: pick
+# clothing again, Undo, or "Put back the original". {who: {'kits': [[garment hex, state hex]], 'label': hex}}
+BARE = {}
+for _o in D.OUTFITS:
+    if _o.get('name') == 'Nudist' and not _o.get('flag') and _o['who'] in WHO:
+        BARE.setdefault(_o['who'], {'kits': [[g, s] for g, s in _o['kits']], 'label': _o['label']})
+# BARE_PIECES (1.56.0): every garment the game's Nudist (bare) outfits use, both flags and both characters (hex). An
+# outfit here that holds one relies on a bare/undressed look. A GTA VI game update whose note says it "fixed an issue
+# causing player character models to become invisible" has, by several reports since, stopped such looks showing in the
+# game and dropped them from the wardrobe. Save Garage only ever writes the game's own Nudist costume garments (a whole
+# bundled outfit, so nothing unowned), not a fabricated invisible component value, so a normal outfit (no bare piece) is
+# untouched; the page warns on the ones that hold a bare piece. Not tested on a PS5 on the updated game.
+BARE_PIECES = sorted({g for _o in D.OUTFITS if _o.get('name') == 'Nudist' and _o['who'] in WHO for g, _ in _o['kits']})
 # garment and StateName pairs seen in a saved outfit on marczukmichal's PS5 (issue #104), kept by the game after a save and load (3 Dec 2026), that the
 # bundled outfits don't have: a tucked long-sleeved top and T-shirt, the black surgical mask, black tactical and sports gloves
 PS5_SEEN = {'jason': {(0xf8511dd0, 0x7374b376), (0xfbb41b17, 0xcf0f312f), (0x6fa0a94b, 0x44e21c90), (0x7b3dc03d, 0x44e21c90),
@@ -500,7 +518,11 @@ def read(b):
     can only be emptied), and 'problem'/'problemDetail' when PlayerSavedOutfits can't be edited at all. 'trunkPieces'
     (1.53.0): the garments Saved Outfits takes off and a car trunk keeps (outfits.trunk_ids), for the page's tip. 'maskPieces'
     (1.55.0): those that are masks or face covers (outfits.mask_ids), for the page's car trunk tip (MASK TIP). 'layers'
-    (1.53.1): LAYERS, the wardrobe slot pairs the picker keeps together."""
+    (1.53.1): LAYERS, the wardrobe slot pairs the picker keeps together. 'armourPieces' (1.56.0): torso armour other than
+    the shop's vest (outfits.armour_ids), for the page's ARMOUR TIP. 'barePreset' (1.56.0): the game's Nudist look for
+    this character ({'kits', 'label'} | None), what the Outfit editor's "Remove all clothing" writes into a slot (BARE).
+    'barePieces' (1.56.0): every garment the game's Nudist (bare) outfits use (BARE_PIECES, see its note), so the page
+    can warn on "Remove all clothing" and on any outfit holding one that a recent game update may stop showing."""
     s = fl.Save(b)
     try:
         t = s.text(SEC)
@@ -553,9 +575,11 @@ def read(b):
         c['untested'] = ev.untested()
         c['modelStates'] = ev.model_states()
         c['guessStates'] = ev.guesses()
+        c['barePreset'] = BARE.get(who)             # "Remove all clothing": the game's Nudist look for this character (BARE)
         chars.append(c)
     # the pieces Saved Outfits takes off and a car trunk keeps (outfits.trunk_piece, 1.53.0): the page's trunk tip
     return {'feature': FEATURE, 'characters': chars, 'maxKits': MAX_KITS, 'generic': _hex(GENERIC), 'trunkPieces': O.trunk_ids(), 'maskPieces': O.mask_ids(),
+            'armourPieces': O.armour_ids(), 'barePieces': list(BARE_PIECES),
             'layers': [sorted(_hex(x) for x in p) for p in LAYERS], 'risk': 'experimental'}
 
 

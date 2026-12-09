@@ -296,6 +296,74 @@ class SpecialVehicles(unittest.TestCase):
         raw, _ = garage._record_raw_bytes(d, garage.plate_bytes('PAT IOT'))
         self.assertEqual(garage.record_plate(raw)[::2], ('garage', b'PAT  IOT'))
 
+    def test_ridgway_is_a_special_vehicle_built_from_the_game_configuration(self):
+        # the Hauners Ridgway (ridgway, Military): no save or garagestock build holds one, so its record is the game's
+        # own configuration 0 (GAME_STOCK, source 'gamedata'). It is curated into SPECIAL_VEHICLES and so, unlike an
+        # ordinary game-config build, is offered as owned rather than experimental-only; no PS5 has shown it yet.
+        mh = 0x45990315
+        self.assertEqual((garage.MODELS[mh]['name'], garage.MODELS[mh]['class']), ('ridgway', 'Military'))
+        self.assertEqual(garage.MODELS[mh]['item'], 0xefd24926)
+        self.assertIn(mh, garage.SPECIAL_VEHICLES)
+        self.assertNotIn(mh, garage.SPECIAL_PS5_TESTED)
+        self.assertIn(mh, garage.CALLABLE)                 # Military: callable from ScooterBrothers
+        d = garage._donor(mh, False)
+        self.assertEqual((d['kind'], d['source'], d['spec']), ('stock', 'gamedata', 0xe1e5b6cf))
+        self.assertFalse(garage._gamebuild_gated(mh, d))   # curated special: not held behind experimental
+        self.assertEqual(garage._record_mode({'model': mh, 'edition': False, 'record': 'auto'}), 'donor')
+        raw, crc = garage._record_raw_bytes(d, garage.plate_bytes('HAU NER'))
+        self.assertEqual(garage.record_plate(raw)[::2], ('garage', b'HAU  NER'))
+        self.assertEqual(crc, zlib.crc32(raw))
+
+    def test_ridgway_adds_owned_registered_and_plated_without_experimental(self):
+        # added to a free spot without "experimental": true, it parks as a registered, plate-bearing garage car that
+        # round-trips through read() - owned, a record of its own, no tracker and no red tag
+        from test_garage_upgrades import _make_garage_save
+        from test_garage_rebuild import _add_rows
+        mh = 0x45990315
+        b = _make_garage_save([])
+        mode, out, n_recs, nv, _ = _add_rows(b, '45990315', experimental=False, plate='HAU NER')
+        self.assertEqual((mode, n_recs), ('donor', 1))
+        self.assertEqual(nv['cols'][garage.V_BITS], garage.PARKED_BITS)
+        self.assertFalse(nv['cols'][garage.V_BITS] & garage.TAG_BIT)
+        r = garage.read(out)
+        cars = [v for v in r['vehicles'] if v['model'] == '45990315']
+        self.assertEqual(len(cars), 1)
+        c = cars[0]
+        self.assertEqual((c['where'], c['record'], c['plate']), ('garage', True, 'HAU  NER'))
+        self.assertFalse(c['tracked'] or c['tagged'])
+        self.assertTrue(c['ownerEdit'])
+        cat = next(x for x in r['catalogue'] if x['model'] == '45990315')
+        self.assertTrue(cat['owned'] and cat['special'] and cat['callable'])
+        self.assertIn({'model': '45990315', 'tested': False}, r['special'])
+    def test_pulsebike_is_a_drivable_special_bike_added_like_any_car(self):
+        # the Pulsebike (Papa Audacity's rocket bike from "The Unknown Stuntman"): a Bikes-class special with its own
+        # native garagestock build, so it adds with a record and takes a plate, no experimental needed. Not PS5-tested,
+        # and flagged crash-prone so its card carries the keep-a-backup warning.
+        mh = 0x0535315e
+        m = garage.MODELS[mh]
+        self.assertEqual((m['name'], m['class']), ('pulsebike', 'Bikes'))
+        self.assertIn(mh, garage.SPECIAL_VEHICLES)
+        self.assertNotIn(mh, garage.SPECIAL_PS5_TESTED)        # no console has shown it yet
+        self.assertIn(mh, garage.CRASH_WARN_MODELS)            # keep-a-backup warning rides this
+        d = garage._donor(mh, False)
+        self.assertEqual((d['kind'], d['source']), ('stock', 'native'))
+        # its record carries a plate laid out the usual way (two halves either side of the state emblem)
+        raw, _ = garage._record_raw_bytes(d, garage.plate_bytes('ROCKET'))
+        self.assertEqual(garage.record_plate(raw)[::2], ('garage', b'ROC  KET'))
+
+    def test_pulsebike_adds_and_round_trips_without_experimental(self):
+        from test_garage_upgrades import _make_garage_save
+        from test_garage_rebuild import _add_rows
+        b = _make_garage_save([])                              # all spots free
+        mode, out, n_recs, nv, _ = _add_rows(b, '0535315e', experimental=False, plate='ROCKET')
+        self.assertEqual((mode, n_recs), ('donor', 1))         # built with its native stock record
+        parked = [v for v in garage.read(out)['vehicles'] if v['model'] == '0535315e']
+        self.assertEqual(len(parked), 1)
+        pb = parked[0]
+        # parked in a garage, registered, no tracker, no red tag, owner editable, plate as written
+        self.assertEqual((pb['where'], pb['record'], pb['tracked'], pb['tagged'], pb['ownerEdit'], pb['plate']),
+                         ('garage', True, False, False, True, 'ROC  KET'))
+
 
 class EveryCar(unittest.TestCase):
     """1.51.0 (NeoK182: "most of my cars didn't even show a plate ... the couple that did show plates I couldn't edit.

@@ -494,5 +494,106 @@ class Untested(unittest.TestCase):
         self.assertEqual(code(lambda: X.apply(self.b, self.edit([], 'yes'))), 'bad_request')
 
 
+class BareOutfit(unittest.TestCase):
+    """"Remove all clothing" (1.56.0, outfiteditor.BARE): the page's one-click preset sets an outfit slot to the game's
+    own Nudist look for the character (the closest valid bare state the game stores; no true "nothing equipped" exists).
+    It writes a valid record with no unverified findings, and the character can be dressed again afterwards. Synthetic
+    saves only."""
+    def setUp(self):
+        self.b = T.save(lucia=T.own_outfit(), lucia_owned=T.OWN)
+
+    def bare_edit(self, who, slot):
+        p = X.BARE[who]
+        return {who: {'slots': {'%08x' % slot: {'kits': p['kits'], 'label': p['label'], 'flag': 0}}}}
+
+    def test_the_preset_is_the_games_flag0_nudist_look(self):
+        self.assertEqual(X.BARE['jason'], {'kits': [['5de8bb60', '44e21c90']], 'label': 'e4cdbfa1'})
+        self.assertEqual(X.BARE['lucia'], {'kits': [['c0c41438', '44e21c90'], ['cea5ad51', '44e21c90']], 'label': 'e4cdbfa1'})
+        # it comes from a bundled Nudist outfit (a whole game outfit) with flag 0, so no piece is unowned and the label is known
+        for who in X.WHO:
+            o = next(o for o in D.OUTFITS if o['who'] == who and o['name'] == 'Nudist' and not o['flag'])
+            self.assertEqual(X.BARE[who], {'kits': [[g, s] for g, s in o['kits']], 'label': o['label']})
+
+    def test_read_exposes_the_preset_per_character(self):
+        c = chars(self.b)
+        self.assertEqual(c['lucia']['barePreset'], X.BARE['lucia'])
+        self.assertEqual(c['jason']['barePreset'], X.BARE['jason'])
+
+    def test_remove_all_writes_the_base_slot_values(self):
+        for who in X.WHO:
+            with self.subTest(who):
+                out, log = X.apply(self.b, self.bare_edit(who, EMPTY_J))
+                s = slot_of(out, who, EMPTY_J)
+                self.assertEqual([[k['id'], k['state']] for k in s['kits']], X.BARE[who]['kits'])
+                self.assertEqual((s['empty'], s['label'], s['labelName']), (False, X.BARE[who]['label'], 'Nudist'))
+                self.assertEqual(log[-1]['unverified'], [])                    # a clean, valid record: nothing to acknowledge
+                self.assertEqual(X.check(self.b, self.bare_edit(who, EMPTY_J))[who]['%08x' % EMPTY_J], [])
+                self.assertEqual(X.apply(out, self.bare_edit(who, EMPTY_J)), (out, []))   # the same edit again: nothing
+
+    def test_it_is_reversible_by_redressing(self):
+        bare, _ = X.apply(self.b, self.bare_edit('lucia', EMPTY_J))
+        self.assertEqual([k['id'] for k in slot_of(bare, 'lucia', EMPTY_J)['kits']], ['c0c41438', 'cea5ad51'])
+        # pick clothing again: the slot holds the new garments, the bare pieces gone, and the preset need not be the wearer
+        dressed, _ = X.apply(bare, {'lucia': {'slots': {'%08x' % EMPTY_J: {'kits': [[g, '44e21c90'] for g in T.OWN], 'label': 'cbe62f7c', 'flag': 0}}}})
+        self.assertEqual([k['id'] for k in slot_of(dressed, 'lucia', EMPTY_J)['kits']], T.OWN)
+
+    def test_through_savedit(self):
+        out, log = savedit.apply(self.b, {'outfitEditor': self.bare_edit('jason', EMPTY_J)})
+        self.assertEqual([k['id'] for k in slot_of(out, 'jason', EMPTY_J)['kits']], ['5de8bb60'])
+        self.assertTrue(any(e.get('what') == 'outfits' for e in log))
+
+    def test_the_page_has_the_button_and_handler(self):
+        js = (pathlib.Path(__file__).resolve().parents[1] / 'ui' / 'app.js').read_text('utf-8')
+        self.assertIn('data-act="oe-bare"', js)
+        self.assertIn("a === 'oe-bare'", js)
+        self.assertIn('c.barePreset', js)
+
+
+BARE_UPDATE_NOTE = ('A recent GTA VI update, the one that fixed invisible character models, can stop a bare or '
+                    'no-clothing look from showing in the game, or drop it from the wardrobe. A few players have '
+                    'reported this since the update. Keep a backup, and avoid relying on bare or invisible pieces '
+                    'until it is confirmed.')
+
+
+class GameUpdateWarning(unittest.TestCase):
+    """1.56.0 (several reports since a GTA VI update whose note says it fixed invisible player character models): a bare
+    or no-clothing look can stop showing in the game or drop from the wardrobe. read() lists every bare garment
+    ('barePieces', BARE_PIECES) so the page can warn on "Remove all clothing" and on any outfit holding one; a normal
+    outfit (no bare piece) is untouched. Synthetic saves and static checks only; not tested on a PS5 on the updated game."""
+    UI = pathlib.Path(__file__).resolve().parents[1] / 'ui' / 'app.js'
+    I18N = pathlib.Path(__file__).resolve().parents[1] / 'ui' / 'i18n'
+
+    def test_read_lists_every_bare_garment(self):
+        # both characters, both Nudist flags; it is exactly what the presets and the flag-1 Nudist use
+        self.assertEqual(X.BARE_PIECES, ['5de8bb60', 'c0c41438', 'cea5ad51', 'de83cfed'])
+        self.assertTrue(X.BARE_PIECES)
+        b = T.save(lucia=T.own_outfit(), lucia_owned=T.OWN)
+        self.assertEqual(X.read(b)['barePieces'], X.BARE_PIECES)
+        # every garment the presets write is in the list; a normal catalogue garment is not
+        for who in X.WHO:
+            for g, _ in X.BARE[who]['kits']:
+                self.assertIn(g, X.BARE_PIECES)
+        self.assertFalse(set(T.OWN) & set(X.BARE_PIECES))
+
+    def test_the_page_warns_on_the_bare_preset_and_bare_outfits(self):
+        js = self.UI.read_text('utf-8')
+        self.assertIn('BARE_UPDATE_NOTE', js)
+        self.assertIn(BARE_UPDATE_NOTE, js)                         # the calm warning text itself
+        self.assertIn("OE.data[file]?.barePieces", js)             # it reads the engine's list
+        self.assertIn('bareHit', js)                               # shown on an outfit that holds a bare piece
+        # shown next to "Remove all clothing": the note is guarded by the same barePreset as the button
+        self.assertEqual(js.count('esc(BARE_UPDATE_NOTE)'), 2)     # the bare-outfit note and the Remove all clothing note
+        self.assertNotIn('—', BARE_UPDATE_NOTE)                    # no em dash in user-facing text
+
+    def test_warning_in_all_twelve_languages(self):
+        files = sorted(self.I18N.glob('*.json'))
+        self.assertEqual(len(files), 12)
+        for p in files:
+            d = json.loads(p.read_text('utf-8'))
+            self.assertIn(BARE_UPDATE_NOTE, d, p.stem)
+            self.assertTrue(d[BARE_UPDATE_NOTE].strip(), p.stem)
+            self.assertNotIn('—', d[BARE_UPDATE_NOTE], p.stem)
+
+
 if __name__ == '__main__':
     unittest.main()

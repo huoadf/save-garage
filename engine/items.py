@@ -27,7 +27,8 @@ research_scratch/megasave/notes/inventory.md section 9 describes it:
     weapon in OwnedWeaponsHistory, in its sorted place (not for thrown weapons, as the game leaves them out);
   * an edition kit: one main-list row under the gun, not equipped (the kit in use stays as it is); a gun's base kit
     the gun lacks: the kit with its factory parts, equipped only when the gun has no kit in use;
-  * a part, camo or metal finish: one main-list row under the gun's base kit, not equipped (the part fitted stays);
+  * a part, camo or metal finish: one main-list row under the gun's base kit, not equipped (the part fitted stays),
+    except the first one for a slot the kit has nothing fitted in, which is fitted (ONE FITTED PER SLOT below);
   * the unlock lists (weaponunlocks.py): every weapon variant (a kit that isn't the gun's base kit) the characters own,
     the ones added here and any added before, at the state the game gives an owned one, 15, so the weapon locker
     equips it (PS5-confirmed by Necrul); every garment the characters own that is listed at 0 (hidden in the
@@ -57,9 +58,20 @@ NO STANDARD KIT (1.52.1; corepanic, 100ip, muzzylord and 0_cbz on Discord, 6 Dec
   gets a line naming the guns ('step': 'no_base_kit', 'leftOut', 'parts'). Picking the gun's standard kit in the same
   edit (the page does that for a gun the save holds) fits the parts as before.
 
+ONE FITTED PER SLOT (1.56.0, GitHub #199: louieuser's game crashed after everything was given for one gun)
+  In every game-written save on the development machine (about 900 gun rows, gungear.py WHAT THE GAME WRITES) each
+  slot under a kit that holds rows has exactly one row fitted, and the camo slot one camo, fitted. Until 1.55.0 every
+  added part was written not fitted, so a slot the gun had nothing in (an optic, a muzzle, the camo slot) could hold
+  dozens of rows with none fitted, a shape no game-written save has. Now the first part added to such a slot is fitted
+  (as the game fits a part you buy) and the rest are owned, not fitted; a slot that has a part fitted keeps it. Never two
+  fitted in one slot (_verify checks it). The page's Add all for one gun leaves out the 122 any-gun camos, as Add
+  everything does; gungear.py lists what a gun holds, with a Remove per item and Reset to the standard kit.
+
 SIZE
-  Items may go up to money.ITEM_MAX (5,328: the game wrote 4,850, and 5,328 loaded on a PS5; see money.py); past
-  money.ITEM_LIMIT (4,095) the page warns. The Autosave's size is checked for every edit in app.py (savedit.AUTOSAVE_MAX).
+  Items may go up to money.item_cap: money.ITEM_HEADROOM (300) past money.ITEM_MAX (5,492, the most the game itself
+  has written for one character, so the most known to load on a PS5; see money.py), or what the character has now
+  when that is more, so a save is never refused for the items it has already. Past ITEM_MAX the page marks the edit Experimental;
+  past money.ITEM_LIMIT (4,095) it warns. The Autosave's size is checked for every edit in app.py (savedit.AUTOSAVE_MAX).
 
 CHECKED BEFORE AND AFTER (refused with FeatureError, nothing written)
   inventory_damaged (guns._view's rules), items_layout (guns._view's layout checks, the wardrobe list's columns, or a
@@ -100,7 +112,17 @@ WHO_CODE = {'lucia': 'L', 'jason': 'J'}
 OWNED, UNOWNED, AMMO_SLOT = guns.OWNED_SLOT, guns.UNOWNED_SLOT, guns.AMMO_SLOT
 WARDROBE, WARDROBE_SLOT = J('wardrobe'), J('slotid_wardrobe')
 PHONE, PHONE_SLOT = J('phone_mod_container'), J('slotid_phone_mods')
-ITEM_LIMIT, ITEM_MAX = money.ITEM_LIMIT, money.ITEM_MAX
+ITEM_LIMIT, ITEM_MAX, ITEM_HEADROOM = money.ITEM_LIMIT, money.ITEM_MAX, money.ITEM_HEADROOM
+
+
+def item_over(n, add):
+    """money.item_over with this module's ITEM_MAX and ITEM_HEADROOM (barber.py and tattoos.py use these too)."""
+    return money.item_over(n, add, ITEM_MAX, ITEM_HEADROOM)
+
+
+def item_limit(who, n, add):
+    """FeatureError('item_limit') saying who has how many, how many the edit adds and the most it may leave."""
+    return fl.FeatureError('item_limit', money.item_detail(who, n, add, ITEM_MAX, ITEM_HEADROOM))
 
 ITEMS = {int(e['id'], 16): e for e in itemcatalog.ITEMS}
 _FORCED_WARDROBE = (
@@ -216,7 +238,7 @@ def catalog():
     ONLY_IN, the families' pieces no wardrobe item exists for, and the game outfits they come with (display only)."""
     return {'tags': itemcatalog.TAGS, 'types': itemcatalog.TYPES, 'guns': itemcatalog.GUNS, 'items': SHOWN_ITEMS,
             'labels': garmentnames.LABELS, 'families': FAMILIES_PAGE, 'itemLimit': ITEM_LIMIT, 'itemMax': ITEM_MAX,
-            'tryOn': TRY_ON, 'onlyIn': ONLY_IN}
+            'itemSeen': money.ITEM_SEEN, 'itemHeadroom': ITEM_HEADROOM, 'tryOn': TRY_ON, 'onlyIn': ONLY_IN}
 
 
 def clothing_ids(who, story=True, watches=True):
@@ -321,6 +343,7 @@ class _State:
             self.guns[w] = {'row': ('old', r['guid']), 'kits': {k['item'] for k in ks},
                             'base': ('old', base['guid']) if base else None,
                             'parts': {c['item'] for c in self.kids[base['guid']]} if base else set(),
+                            'fitted': {c['slot'] for c in self.kids[base['guid']] if self.eq.get(c['guid']) is True} if base else set(),
                             'kitInUse': any(self.eq.get(k['guid']) is True for k in ks)}
 
 
@@ -402,7 +425,7 @@ class _Plan:
         row = self.add(3, w, UNOWNED if thrown else OWNED, ('old', st.view['container']), extra={
             guns.DAMAGE: 0, guns.ATTACH: M32, guns.X73: 0, guns.LOCATIONS: inv_id if thrown else 0,
             guns.SOURCES: 0 if thrown else inv_id, guns.FAVOURITE: True, guns.X08: True, guns.X59: False})
-        info = {'row': row, 'kits': set(), 'base': None, 'parts': set(), 'kitInUse': False}
+        info = {'row': row, 'kits': set(), 'base': None, 'parts': set(), 'fitted': set(), 'kitInUse': False}
         if g.get('kit'):
             kit = _h(g['kit'])
             info['base'] = self.add(1, kit, _h(g['ks']), row, eq=bool(g['keq']))
@@ -411,6 +434,7 @@ class _Plan:
             for part, slot in g['p']:
                 self.add(1, _h(part), _h(slot), info['base'], eq=True)
                 info['parts'].add(_h(part))
+                info['fitted'].add(_h(slot))
         if thrown and g.get('ammo'):
             self.add(1, _h(g['ammo'][0]), AMMO_SLOT, ('old', st.view['root']), qty=int(g['ammo'][1]))
         self.new_guns[w] = info
@@ -433,6 +457,7 @@ class _Plan:
             for part, pslot in (GUNS.get(w) or {}).get('p', []):
                 self.add(1, _h(part), _h(pslot), info['base'], eq=True)
                 info['parts'].add(_h(part))
+                info['fitted'].add(_h(pslot))
         else:                                                    # an edition: owned, not in use
             self.add(1, k, slot, info['row'])
             self.compendium.append(k)
@@ -448,8 +473,12 @@ class _Plan:
             return 'no_base_kit'
         if x in info['parts']:
             return 'has'
-        self.add(1, x, _h((c.get('gs') or {}).get('%08x' % w) or c['s']), info['base'])
+        slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
+        fit = slot not in info['fitted']                         # ONE FITTED PER SLOT: the first part in a slot with
+        self.add(1, x, slot, info['base'], eq=fit)               # nothing fitted is fitted, as the game fits a part you buy
         info['parts'].add(x)
+        if fit:
+            info['fitted'].add(slot)
         return 'add'
 
     def wear(self, x):
@@ -692,8 +721,8 @@ def apply(b, choice):
     for who, nth in sorted(((w, NTH[w]) for w in plans), key=lambda x: x[1]):      # Lucia's GUIDs first, then Jason's
         p = plans[who]
         n_items = len(_column(invs[nth][money.K_ITEMS]))
-        if n_items + len(p.rows) > ITEM_MAX:
-            raise fl.FeatureError('item_limit')
+        if item_over(n_items, len(p.rows)):
+            raise item_limit(who, n_items, len(p.rows))
         laid[who] = _layout(p, invs[nth], next_guid)
     t2 = t
     for who in sorted(plans, key=lambda w: -NTH[w]):            # Jason's inventory comes later in the text: it goes first
@@ -793,8 +822,8 @@ def add_pocket_rows(b, who, ids, qty=1):
         view = guns._view(invs[nth], who)
     except fl.FeatureError as e:
         raise fl.FeatureError('items_layout' if str(e) == 'guns_layout' else str(e)) from e
-    if len(view['items']) + len(ids) > ITEM_MAX:
-        raise fl.FeatureError('item_limit')
+    if item_over(len(view['items']), len(ids)):
+        raise item_limit(who, len(view['items']), len(ids))
     high, used, low = _console(invs)
     at = [low]
 
@@ -819,6 +848,78 @@ def add_pocket_rows(b, who, ids, qty=1):
             raise fl.FeatureError('verify_failed')
     s.set_text(SEC, t2)
     return s.build(), len(ids)
+
+
+def _pocket_scan(inv, who, ids):
+    """[(row, ok)] of the rows of one inventory holding an item in ids; ok when the row is the shape a pickup writes and
+    drop_pocket_rows takes out: main list, slotid_pocket, under the character's own row, holding 1, no row under it.
+    Raises inventory_damaged / items_layout when guns._view can't read the inventory."""
+    if not any(x & M32 in ids for L in LISTS for x in _column(((inv.get(L) or {}) if isinstance(inv, dict) else {}).get(I))):
+        return []
+    try:
+        v = guns._view(inv, who)
+    except fl.FeatureError as e:
+        raise fl.FeatureError('items_layout' if str(e) == 'guns_layout' else str(e)) from e
+    qty = _column(inv[LISTS[0]].get(Q))
+    parents = {r['parent_guid'] for r in v['rows'] if r['parent_guid'] != r['guid']}
+    return [(r, r['list'] == 1 and r['slot'] == POCKET and r['parent_guid'] == v['root'] and r['guid'] not in parents
+             and r['pos'] < len(qty) and qty[r['pos']] == 1) for r in v['rows'] if r['item'] in ids]
+
+
+def pocket_rows(b, ids):
+    """{item: [(who, ok)]} for every row holding an item in ids (_pocket_scan), read only; an inventory guns._view can't
+    read gives (who, False) for each of its rows of those items."""
+    ids = {h & M32 for h in ids}
+    _, invs = guns._inventories(fl.Save(b).text(SEC))
+    out = {}
+    for who, _, nth in CHARACTERS:
+        inv = invs[nth] if nth < len(invs) else {}
+        try:
+            rows = [(r['item'], ok) for r, ok in _pocket_scan(inv, who, ids)]
+        except fl.FeatureError:
+            rows = [(x & M32, False) for L in LISTS for x in _column(((inv.get(L) or {}) if isinstance(inv, dict) else {}).get(I))
+                    if x & M32 in ids]
+        for item, ok in rows:
+            out.setdefault(item, []).append((who, ok))
+    return out
+
+
+def drop_pocket_rows(b, ids):
+    """The reverse of add_pocket_rows (1.56.0, a card put back on the map, collectibles2 CARDS BACK): every row of an item
+    in ids, in either character's inventory, comes out when it is the shape a pickup writes (_pocket_scan: slotid_pocket
+    under the character's own row, holding 1, no row under it). A row of such an item in any other shape refuses the edit
+    (items_layout), as does an inventory guns._view calls damaged (inventory_damaged). The rows go with _drop_edit (every
+    kept token stays the bytes the game wrote) and each inventory is checked value by value after (_drop_verify); an
+    inventory holding none of ids is left byte for byte. -> (new bytes, {who: [item ids taken out]})."""
+    ids = {h & M32 for h in ids}
+    if not ids:
+        return b, {}
+    s = fl.Save(b)
+    t = s.text(SEC)
+    top, invs = guns._inventories(t)
+    plans = {}
+    for who, _, nth in CHARACTERS:
+        rows = _pocket_scan(invs[nth], who, ids)
+        if any(not ok for _, ok in rows):
+            raise fl.FeatureError('items_layout')
+        if rows:
+            plans[who] = (sorted(r['pos'] for r, _ in rows), [r['item'] for r, _ in rows])
+    if not plans:
+        return b, {}
+    t2 = t
+    for who in sorted(plans, key=lambda w: -NTH[w]):             # Jason's inventory comes later in the text: it goes first
+        t2 = _drop_edit(t2, NTH[who], invs[NTH[who]], {1: set(plans[who][0])})
+    top2, invs2 = guns._inventories(t2)
+    if len(invs2) != len(invs) or {k: v for k, v in top2.items() if k != K_INVS} != {k: v for k, v in top.items() if k != K_INVS}:
+        raise fl.FeatureError('verify_failed')
+    for i, (a, z) in enumerate(zip(invs, invs2)):
+        who = next((w for w, n in NTH.items() if n == i), None)
+        if who in plans:
+            _drop_verify(a, z, who, {1: set(plans[who][0])})
+        elif a != z:
+            raise fl.FeatureError('verify_failed')
+    s.set_text(SEC, t2)
+    return s.build(), {w: p[1] for w, p in plans.items()}
 
 
 def _gun_name(w):
@@ -1542,4 +1643,5 @@ def read(b):
                                          ('root', st.view['root']))}
         chars.append(c)
     return {'feature': FEATURE, 'characters': chars, 'guidDigits': guid_digits, 'itemLimit': ITEM_LIMIT, 'itemMax': ITEM_MAX,
+            'itemSeen': money.ITEM_SEEN, 'itemHeadroom': ITEM_HEADROOM,
             'size': len(b), 'risk': 'experimental'}

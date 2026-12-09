@@ -1239,6 +1239,10 @@ button.wd-3d-link { font-family: inherit; cursor: pointer; }
 .w3e-flat-img { width: 100%; max-height: 60vh; object-fit: contain; display: block; }
 .w3e-flat-empty { display: grid; place-items: center; gap: .6rem; padding: var(--sg-space-6); text-align: center; color: var(--sg-text-2); }
 .w3e-flat-empty .icon { width: 2.4rem; height: 2.4rem; color: var(--sg-text-3); }
+/* why the 3D models didn't load, and Try again (1.56.0) */
+.w3e-flat-empty .w3e-fine { max-width: 52ch; }
+.m3d-fail .m3d-fail-line { display: block; margin-bottom: .35rem; }
+.m3d-fail .btn { margin-top: .2rem; }
 
 /* what is worn */
 .w3e-wearing, .w3e-picker-body { display: grid; gap: .7rem; align-content: start; padding: var(--sg-space-3) var(--sg-space-4); border-radius: var(--sg-radius-lg); border: 1px solid var(--sg-line-1); background: var(--sg-surface-1); }
@@ -1490,6 +1494,23 @@ button.w3e-wpic { cursor: pointer; }
 @media (max-width: 40rem) { .tt-list li.tt-row { grid-template-columns: minmax(0, 1fr); } .tt-list .tags { justify-content: flex-start; } }
 .tt-other-head { margin: var(--sg-space-4) 0 .3rem; }
 .wd-foot { margin-top: var(--sg-space-6); padding-top: var(--sg-space-5); border-top: 1px solid var(--sg-line-1); display: grid; gap: var(--sg-space-2); }
+/* Weapon parts: what the picked gun has in this save, with a Remove per item and Reset (1.56.0, GitHub #199) */
+.gg-panel { margin: var(--sg-space-3) 0; padding: .4rem var(--sg-space-4) .6rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md, .6rem); }
+.gg-panel > summary .n { color: var(--sg-text-2); font-variant-numeric: tabular-nums; }
+.gg-body { display: grid; gap: var(--sg-space-2); padding-top: .3rem; }
+.gg-body > p, .gg-body .callout p { margin: 0; }
+.gg-list, .gg-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.gg-kit { padding: .4rem 0; border-top: 1px solid var(--sg-line-1); }
+.gg-parts { margin: .3rem 0 0 var(--sg-space-4); }
+.gg-row, .gg-part { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .3rem .6rem; min-height: 2.75rem; }
+.gg-kit > .gg-row .gg-nm { font-weight: 600; }
+.gg-tags { display: inline-flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; }
+.gg-act { display: inline-flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; align-items: center; }
+.gg-gun { display: grid; gap: var(--sg-space-2); }
+.gg-gun + .gg-gun { margin-top: var(--sg-space-3); padding-top: var(--sg-space-3); border-top: 1px solid var(--sg-line-1); }
+.gg-act .note { margin: 0; font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.is-out > .gg-nm, .is-out > .gg-row > .gg-nm { text-decoration: line-through; color: var(--sg-text-2); }
+@media (max-width: 40rem) { .gg-row, .gg-part { grid-template-columns: minmax(0, 1fr) auto; } .gg-tags { grid-column: 1 / -1; justify-content: flex-start; grid-row: 2; } }
 .wd-legend { margin: var(--sg-space-5) 0 0; display: grid; gap: .45rem; font-size: var(--sg-text-small); color: var(--sg-text-2); }
 .wd-legend div { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
 .wd-legend dd { margin: 0; }
@@ -3100,6 +3121,20 @@ div.help { display: grid; gap: var(--sg-space-6); align-items: start; }   /* the
 .support-card { display: grid; gap: var(--sg-space-4); }
 .support-card .support-head { align-items: flex-start; }
 .support-text { display: grid; gap: .3rem; min-width: 0; }
+/* the custom amount: a short box with a leading £, and a hint shown only when what was typed isn't a usable amount */
+.tip-custom { display: grid; gap: var(--sg-space-2); }
+.tip-custom-lbl { font-size: var(--sg-text-label); font-weight: 600; letter-spacing: var(--sg-tracking-label); color: var(--sg-text-2); }
+.tip-custom-row { display: flex; align-items: center; gap: var(--sg-space-2); flex-wrap: wrap; }
+.tip-custom-cur { color: var(--sg-text-2); font-variant-numeric: tabular-nums; }
+.tip-custom-in { width: 7rem; }
+.tip-custom-in[aria-invalid="true"] { border-color: var(--sg-sign-red-text); }
+.tip-custom-err { color: var(--sg-sign-red-text); font-size: var(--sg-text-small); }
+/* the occasional, dismissible line on the Edit home: quiet, nothing lit, and it blocks nothing */
+.support-nudge { display: flex; align-items: center; gap: var(--sg-space-3); flex-wrap: wrap; margin-block-end: var(--sg-space-4); padding: var(--sg-space-3) var(--sg-space-4); border: 1px solid var(--sg-line); border-radius: var(--sg-radius-lg); background: var(--sg-surface-2); }
+.support-nudge .porthole.heart { flex: none; width: 2.25rem; height: 2.25rem; }
+.support-nudge-text { margin: 0; flex: 1 1 16rem; min-width: 0; color: var(--sg-text-2); font-size: var(--sg-text-small); }
+.support-nudge-text strong { color: var(--sg-text-1); }
+.support-nudge-x { flex: none; }
 @media (max-width: 600px) {
   #help-pill { inset-inline-end: calc(2rem + var(--sg-space-2)); }   /* Help beside the heart, in the corner by the wordmark */
   #support-pill { width: 2rem; padding: 0; justify-content: center; }   /* the heart alone; its name stays for screen readers */
@@ -3864,6 +3899,7 @@ button.ga3-free-btn:disabled { opacity: .5; cursor: not-allowed; }
 .ga3-problem-what { margin: 0; font-weight: 600; line-height: 1.45; }
 .ga3-problem-fix { margin: 0; color: var(--sg-text-2); line-height: 1.45; }
 .ga3-problem-fix b { color: var(--sg-text-1); }
+.ga3-problem-why { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: .15rem; line-height: 1.45; }
 .ga3-problem-act { grid-column: 2; display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .25rem; }
 .ga3-fix-line { font-size: var(--sg-text-small); }
 .ga-ed-act .ga3-problem { grid-column: 1 / -1; }
@@ -4262,6 +4298,10 @@ details.cp3-details > summary { display: inline-flex; align-items: center; min-h
 .st3-trap > svg { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .15rem; }
 .st3-trap .help-link { margin-inline-start: .25rem; }
 .st3-time { color: var(--sg-text-2); }
+/* a calm link out to the matching savegarage.dev page, under a step's intro (1.56.0) */
+.st3-guide { margin: var(--sg-space-2) 0 0; font-size: var(--sg-text-label); }
+.st3-head > .st3-guide { margin-top: var(--sg-space-2); }
+.guide-link { color: var(--sg-text-2); }
 .st3-time > .icon, .st3-done > .icon { margin-top: .1rem; }
 .st3-done { font-size: var(--sg-text-lead); font-weight: 600; }
 .st3-done > .icon { width: 1.5rem; height: 1.5rem; color: var(--sg-ok); }
@@ -4934,6 +4974,28 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .hp-step b { margin-left: auto; font-weight: 600; }
 .hp-step.is-done b { color: var(--sg-text-accent); }
 .ct-list { display: grid; gap: .35rem; justify-items: start; }
+/* 1.56.0 (GitHub #196): the cars' trackers under Tracker removal, and Registered to's tracker switch */
+.ga-tracker-cars { display: grid; gap: var(--sg-space-2); }
+.ga-own-track { margin-top: var(--sg-space-2); }
+
+
+/* the player's own jailbroken PS5 on the Sign in step (1.56.0, GitHub #200): GarlicTransfer's helper's address, its two
+   ports, when to use it, and what Test connection found */
+.own-ps5 { gap: var(--sg-space-2); }
+.own-form { display: grid; gap: var(--sg-space-3); margin-top: var(--sg-space-2); }
+.own-fields { display: flex; flex-wrap: wrap; gap: var(--sg-space-3); align-items: end; }
+.own-f { display: grid; gap: var(--sg-space-1); font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.own-f input[type="number"] { width: 7.5rem; }
+.own-host input.ip { width: 14rem; }
+.own-use { margin: 0; }
+.own-ok, .own-state, .own-did { display: flex; align-items: flex-start; gap: .5rem; margin: 0; line-height: 1.45; }
+.own-ok > .icon, .own-state > .icon { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .15rem; color: var(--sg-ok); }
+.own-did { font-size: var(--sg-text-small); color: var(--sg-text-2); margin-top: var(--sg-space-2); }
+.own-did > .icon { flex: none; width: 1rem; height: 1rem; margin-top: .15rem; }
+.own-err { margin: 0; color: var(--sg-bad); font-size: var(--sg-text-small); max-width: var(--sg-measure); }
+.own-saved { margin: 0; font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.own-ports { margin: .35rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: .2rem; }
+
 /* ==== tb3 (1.53.1): a light studio backdrop behind every garment picture. The pictures are transparent renders; on the
    dark tiles black gloves and chains disappeared. A neutral light-grey sweep (lighter in the middle) sits behind them,
    and a thin soft edge on the picture keeps white pieces apart from it. The pictures are also zoomed to what they show
@@ -5026,8 +5088,6 @@ input.gtr-qty[type="number"] { width: 66px; min-width: 0; max-width: 66px; flex:
 .gtr-raw-row > .btn { flex: none; height: 30px; min-height: 0; padding: 0 .65rem; font-size: .78rem; }
 .gtr-empty-box { padding: 1.5rem 1rem; text-align: center; border: 1px dashed var(--sg-border-2, rgba(255,255,255,.14)); border-radius: 12px; color: var(--sg-text-2, #c4c1d8); }
 /* ==== end gtr ==== */
-
-
 /* MY MODS: the Mod shop's 3D view stays in sight while the parts list scrolls (--pm-top: the section's sticky bar,
    measured in app.js pmPin); square corners on everything added here */
 .ge-grid > .ge-main { position: sticky; top: var(--pm-top2, var(--pm-top, 6rem)); z-index: 3; }
@@ -5079,7 +5139,6 @@ input.gtr-qty[type="number"] { width: 66px; min-width: 0; max-width: 66px; flex:
 /* MY MODS: Refresh button */
 #mm-refresh{position:fixed;left:10px;bottom:10px;z-index:9999;padding:6px 10px;border:1px solid rgba(128,128,128,.5);border-radius:0;background:var(--bg,#111);color:inherit;font:inherit;font-size:12px;opacity:.75;cursor:pointer}
 #mm-refresh:hover{opacity:1}
-
 /* MY MODS: a car whose parts can't be saved */
 .pm-warn{margin:8px 0;padding:10px 12px;border:1px solid rgba(255,255,255,.35);background:rgba(255,80,80,.14);font-weight:600;border-radius:0}
 
@@ -5172,7 +5231,6 @@ input.gtr-qty[type="number"] { width: 66px; min-width: 0; max-width: 66px; flex:
 
 /* MY MODS: a part from another car can be clicked */
 [data-ge3d-host] canvas { cursor: crosshair; }
-
 
 /* ==== w3x: Outfit editor clean 2-column layout with compact top bar ==== */
 .w3x { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }

@@ -47,9 +47,10 @@ CHECKED BEFORE AND AFTER (refused with FeatureError, nothing written)
   inventory_damaged: the save already breaks a rule the game keeps (a Guid used twice, Items not listing every row
     exactly once, a parent index that dangles, a ParentGuids entry with no child): the "Slam Dunk" case. An inventory
     with more Items entries than money.ITEM_LIMIT (4,095) isn't damaged, only over the usual size: the game itself
-    wrote 4,850 for one character. invrepair.py repairs the cases that are safe to undo (a row written twice exactly
+    wrote 5,492 for one character (money.ITEM_SEEN). invrepair.py repairs the cases that are safe to undo (a row written twice exactly
     alike, an Items entry listed twice) and names the rest.
-  item_limit: Items would pass money.ITEM_MAX (5,328: the game wrote 4,850, and 5,328 loaded on a PS5; see money.py).
+  item_limit: Items would pass money.item_cap: 300 past money.ITEM_MAX (5,492, the most the game itself has written
+    for one character), or what the character has now when that is more; adding nothing is never refused (money.py).
   not_offered: a gun that can't be added to that character. bad_request: a choice that isn't understood.
   verify_failed: the result isn't the old inventory plus exactly the new rows.
   weapons_lost: after the whole edit (guns, finishes, parts, legendary kits, discovery and the unlock lists), a row a
@@ -125,6 +126,14 @@ STANDOUT WEAPONS (1.53.1, experimental; vyriith, save-garage #156). vyriith's Xb
   (standout_character). check_kept allows exactly the kits unequipped here to change their flag.
   Not tested on a PS5 yet: the recipe is the one vyriith's game wrote on an Xbox.
 
+STORY WEAPONS AS STANDOUTS (1.56.0, experimental; GitHub #194). Gil's Kalinga .50 (0x64572c77), the pistol Lucia
+  picks up in the Chapter 3 safe-cracking training, which a player didn't get. The game's award catalogue gives it its
+  own award (0xf02040be) of exactly the standout shape above, and every save on the development machine that holds it
+  has it under both characters' Kalinga .50 with that award id in both AwardIds (tools/gen_weaponawards.py STORY KITS
+  has the counts). So it is in STANDOUT and written as any standout weapon is; read() marks it 'story' (STORY_STANDOUT)
+  so the page can say the story gives it. Not tested on a PS5. A save from just before and just after the training
+  would show whether the game writes anything else for it.
+
 GUNS WITH ONLY A FINISH (1.53.0; PS5 test of 6 Dec 2026 on the owner's "Garage and guns" save: the Kozlov KVGA-12 and
   the Hillinger Heathen added by Everything were not in the weapon wheel, which holds no stored gun; see WHERE ADDED
   GUNS GO). Seven More guns (Kozlov KVGA-12, Hillinger Heathen,
@@ -167,6 +176,11 @@ NEW IN 1.55.0 (experimental, not tested on a PS5; NEW_155, read() marks each 'ne
     (gundata.THROWN_COLUMNS; the grenade and sticky bomb keep 0 and 0).
   * finishOnly is now only about the eight guns earlier versions added with a finish (gamekits.FINISH_ONLY_BEFORE): a
     Goodwin LMG 6 holding only Francisco's kit is how the story gives it, not an old Save Garage edit.
+
+ONE FITTED PER SLOT (1.56.0, GitHub #199). "Every extra part" wrote each part not fitted, so about 150 slots per
+  character ended up holding parts with none fitted, a shape no game-written save has (gungear.py WHAT THE GAME WRITES:
+  every slot that holds rows has exactly one fitted). The first extra part for a slot with nothing fitted is now fitted,
+  as the game fits a part you buy; the rest stay owned, not fitted, and a slot that has a part fitted keeps it.
 
 RISK: experimental. Added guns go to the car's trunk (PS5-tested for a Duke 1922, round 4; the More guns list not
 confirmed); Legendary weapons (1.53.1, equipped) PS5-tested by vyriith for the Little Friend W-10 and Lyle's H&L .38, the
@@ -225,7 +239,14 @@ THROWN_COLUMNS = {J(sp): v for sp, v in gundata.THROWN_COLUMNS.items()}
 # 1.55.0: the guns and thrown weapons new in this version, marked new and not tested on a PS5 (NEW IN 1.55.0)
 NEW_155 = frozenset(gamekits.NEW_155) | frozenset(gundata.THROWN_155)
 _ITEMS_BY_HASH = {J(n): n for n in itemnames.ITEM_NAMES}
-ITEM_LIMIT, ITEM_RESERVE, ITEM_MAX = money.ITEM_LIMIT, money.ITEM_RESERVE, money.ITEM_MAX
+ITEM_LIMIT, ITEM_RESERVE, ITEM_MAX, ITEM_HEADROOM = money.ITEM_LIMIT, money.ITEM_RESERVE, money.ITEM_MAX, money.ITEM_HEADROOM
+
+
+def _item_check(who, n, add):
+    """Refuses with item_limit (its detail saying who has how many) when adding `add` Items entries to n passes
+    money.item_cap, with this module's ITEM_MAX and ITEM_HEADROOM."""
+    if money.item_over(n, add, ITEM_MAX, ITEM_HEADROOM):
+        raise fl.FeatureError('item_limit', money.item_detail(who, n, add, ITEM_MAX, ITEM_HEADROOM))
 _HEX = re.compile(r'(?:0x)?([0-9a-fA-F]{8})')
 _HIST = re.compile(r'0x[0-9a-f]{8}')
 
@@ -297,6 +318,8 @@ LEGENDARY_WORKING = True            # 1.53.1: back, written equipped (vyriith's 
 # legendary / standout weapons seen in the game on a PS5 after Save Garage wrote them: kit -> who tested it
 PS5_TESTED = {0x555e2464: 'vyriith', 0xb45b016e: 'vyriith'}     # the Little Friend W-10 and Lyle's H&L .38 (7 Dec 2026)
 STANDOUT = weaponawards.AWARDS      # 1.53.1: kit -> (award id, gun, kit slot), from the game's award catalogue (STANDOUT WEAPONS)
+# 1.56.0: the story kits among them (STORY WEAPONS AS STANDOUTS, tools/gen_weaponawards.py STORY_KITS): the story gives them
+STORY_STANDOUT = frozenset({0x64572c77})                         # Gil's Kalinga .50 (GitHub #194)
 
 
 def held_weapons(b):
@@ -659,7 +682,7 @@ def read(b):
             continue
         view = views[who]
         c['items'] = len(view['items'])
-        c['itemsFree'] = max(0, ITEM_MAX - len(view['items']))
+        c['itemsFree'] = money.item_cap(len(view['items']), ITEM_MAX, ITEM_HEADROOM) - len(view['items'])
         full = _ext_plan(view, who, 'all', 'all', True)             # what finishes and parts could still go under the guns it has
         plain = _ext_plan(view, who, 'all', 'all', False)
         c['finishes'] = {'guns': len(plain['guns']), 'variants': len(plain['seen']), 'named': len(full['named']),
@@ -705,6 +728,7 @@ def read(b):
     disc = None if found is None else {'missing': sum(1 for h, g in cands.items() if g == 'seen' and h not in found),
                                        'missingNamedFinishes': sum(1 for h, g in cands.items() if g == 'named-finish' and h not in found)}
     return {'feature': FEATURE, 'characters': chars, 'discover': disc, 'itemLimit': ITEM_LIMIT, 'itemReserve': ITEM_RESERVE, 'itemMax': ITEM_MAX,
+            'itemSeen': money.ITEM_SEEN, 'itemHeadroom': ITEM_HEADROOM,
             'notOffered': {who: [dict(zip(('label', 'kind'), _label(sp)), id=fl.hexid(J(sp))) for sp in gundata.NOT_OFFERED[who]]
                            for who, _, _ in CHARACTERS},
             'legendaryWorking': LEGENDARY_WORKING, 'addWorking': ADD_WORKING, 'addedTo': ADDED_TO, 'risk': 'experimental',
@@ -809,6 +833,7 @@ def _standout_read(b, views, invs):
         glabel = _label_hash(gun)[0] or _catalog_label(gun)
         out['weapons'].append({'id': fl.hexid(k), 'label': _standout_label(k), 'gun': fl.hexid(gun), 'gunLabel': glabel,
                                'name': _ITEMS_BY_HASH.get(gun), 'award': fl.hexid(award), 'state': st, 'ps5Tested': k in PS5_TESTED,
+                               'story': k in STORY_STANDOUT,
                                'needs': [NAME[w] for w, s in sides.items() if not s['have'] and s['gun'] is None],
                                'rows': sum(1 for s in sides.values() if not s['have'])})
     out['weapons'].sort(key=lambda x: (x['label'].lower(), x['id']))
@@ -966,8 +991,7 @@ def _write_kits(t, invs, views, plans):
     award ids appended to AwardIds with a count of 1, then checks that nothing else changed. (new text, {who: {guid of
     an unequipped kit}})."""
     for who, p in plans.items():
-        if len(views[who]['items']) + len(p['rows']) > ITEM_MAX:
-            raise fl.FeatureError('item_limit')
+        _item_check(who, len(views[who]['items']), len(p['rows']))
     t2 = t
     unequipped = {}
     for who, p in plans.items():
@@ -1364,8 +1388,7 @@ def _add_guns(b, want):
                         any_experimental = True
         if not add:
             continue
-        if len(view['items']) + sum(wp['rows'] for wp in add) > ITEM_MAX:
-            raise fl.FeatureError('item_limit')
+        _item_check(who, len(view['items']), sum(wp['rows'] for wp in add))
         plan[who] = (view, add)
     if not plan:
         return b, [], [], False
@@ -1461,10 +1484,11 @@ def _extras(choice):
     return out
 
 
-def _ext_plan(view, who, variants, mods, named, legendary=None):
+def _ext_plan(view, who, variants, mods, named, legendary=None, eq=None):
     """Rows to add under guns the character already has (its weapons-list row at slotid_owned_weapons_0):
     the finishes missing under the weapon row (kit rows in the gun's kit slot, 1, not equipped) and the extra parts
-    missing under the gun's default kit (1, not equipped). {'rows': [(parent guid, item, slot, kind)], 'guns': [...]}."""
+    missing under the gun's default kit (1, not equipped, but for the first in a slot with nothing fitted: eq is the set
+    of GUIDs fitted now, 1.56.0, GitHub #199). {'rows': [(parent guid, item, slot, kind)], 'fit': {row index}, 'guns': [...]}."""
     by_parent = {}
     for r in view['rows']:
         by_parent.setdefault(r['parent_guid'], []).append(r)
@@ -1472,7 +1496,7 @@ def _ext_plan(view, who, variants, mods, named, legendary=None):
     for r in view['rows']:
         if r['list'] == 3 and r['parent_guid'] == view['container'] and r['slot'] == OWNED_SLOT:
             owned.setdefault(r['item'], r)
-    rows, touched, kits_seen, kits_named = [], set(), [], []
+    rows, touched, kits_seen, kits_named, fit = [], set(), [], [], set()
     for h, wr in sorted(owned.items()):
         kids = [c for c in by_parent.get(wr['guid'], ()) if c['list'] == 1]
         have = {c['item'] for c in kids}
@@ -1491,10 +1515,14 @@ def _ext_plan(view, who, variants, mods, named, legendary=None):
             kit_row = next((c for c in kids if c['item'] == em[0]), None)
             if kit_row is not None:
                 mhave = {c['item'] for c in by_parent.get(kit_row['guid'], ())}
+                fitted = {c['slot'] for c in by_parent.get(kit_row['guid'], ()) if c['guid'] in (eq or ())}
                 for m, sl in em[1]:
                     if m not in mhave:
                         mhave.add(m)
                         rows.append((kit_row['guid'], m, sl, 'mod'))
+                        if sl not in fitted:            # ONE FITTED PER SLOT (items.py): the first part in a slot
+                            fitted.add(sl)              # with nothing fitted is fitted, as the game fits one you buy
+                            fit.add(len(rows) - 1)
                         touched.add(h)
         if legendary and ks is not None and all(c['slot'] == ks for c in kids):
             for k in sorted(legendary):
@@ -1502,7 +1530,7 @@ def _ext_plan(view, who, variants, mods, named, legendary=None):
                     have.add(k)
                     rows.append((wr['guid'], k, ks, 'legendary'))
                     touched.add(h)
-    return {'rows': rows, 'guns': sorted(touched), 'seen': kits_seen, 'named': kits_named}
+    return {'rows': rows, 'fit': fit, 'guns': sorted(touched), 'seen': kits_seen, 'named': kits_named}
 
 
 def _verify_ext(old_inv, new_inv, old_view, who, plan):
@@ -1526,12 +1554,17 @@ def _verify_ext(old_inv, new_inv, old_view, who, plan):
         raise fl.FeatureError('verify_failed')
     qty = _column(new_inv[money.K_MAIN][Q], False)
     flag = _column(new_inv[money.K_MAIN][F], True)
-    if any(qty[r['pos']] != 1 or flag[r['pos']] is not False for r in added):
+    if any(qty[r['pos']] != 1 for r in added):
         raise fl.FeatureError('verify_failed')
-    want = Counter((p, i, sl) for p, i, sl, _ in plan['rows'])
-    got = Counter((r['parent_guid'], r['item'], r['slot']) for r in added)
+    fit = plan.get('fit') or set()
+    want = Counter((p, i, sl, n in fit) for n, (p, i, sl, _) in enumerate(plan['rows']))
+    got = Counter((r['parent_guid'], r['item'], r['slot'], flag[r['pos']]) for r in added)
     if want != got:
         raise fl.FeatureError('verify_failed')
+    if fit:                                             # never two fitted in one slot under one kit
+        on = Counter((r['parent_guid'], r['slot']) for r in nv['rows'] if r['list'] == 1 and flag[r['pos']] is True)
+        if any(on[(r['parent_guid'], r['slot'])] != 1 for r in added if flag[r['pos']] is True):
+            raise fl.FeatureError('verify_failed')
     return nv
 
 
@@ -1546,19 +1579,20 @@ def _extend(b, extra):
     plans = {}
     for who in who_list:
         view = _view(invs[NTH[who]], who)
-        plan = _ext_plan(view, who, extra['variants'].get(who), extra['mods'].get(who), extra['named'], extra['legendary'].get(who))
+        flags = _column(invs[NTH[who]][money.K_MAIN][F], True)
+        fitted = {r['guid'] for r in view['rows'] if r['list'] == 1 and flags[r['pos']] is True}
+        plan = _ext_plan(view, who, extra['variants'].get(who), extra['mods'].get(who), extra['named'], extra['legendary'].get(who), fitted)
         if not plan['rows']:
             continue
-        if len(view['items']) + len(plan['rows']) > ITEM_MAX:
-            raise fl.FeatureError('item_limit')
+        _item_check(who, len(view['items']), len(plan['rows']))
         plans[who] = (view, plan)
     if not plans:
         return b, [], [], []
     t2 = t
     for who, (view, plan) in plans.items():
         batch = money.RowBatch(t2, NTH[who])            # the rows _parent_index and _add_row would add, one read of the inventory
-        for parent_guid, item, slot, _ in plan['rows']:
-            batch.add_row(batch.parent_index(parent_guid), item, slot, 1, equipped=False)
+        for n, (parent_guid, item, slot, _) in enumerate(plan['rows']):
+            batch.add_row(batch.parent_index(parent_guid), item, slot, 1, equipped=n in plan['fit'])
         t2 = batch.flush()
     top2, invs2 = _inventories(t2)
     if len(invs2) != len(invs) or {k: v for k, v in top2.items() if k != K_INVS} != {k: v for k, v in top.items() if k != K_INVS}:

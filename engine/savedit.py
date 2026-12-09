@@ -395,8 +395,12 @@ def apply(b, edits):
     outfits.py's ({'lucia': [outfit ids] | 'all', 'jason': ...}, the Wardrobe's Saved outfits); 'storyHair' is
     storyhair.py's ({'lucia': {'style': hex, 'colour': 'story' | 'keep'}}, the Wardrobe's Story hairstyles); 'tattoos' is
     tattoos.py's ({'add': [{'owner': 'lucia' | 'jason', 'item': hex}], 'remove': [...]}, the Wardrobe's Tattoos); 'barber' is barber.py's
-    ({'lucia': {'style': hex, 'colour': hex, ...}, 'jason': {...}}, the Wardrobe's Barber); 'fixInventory'
-    is invrepair.py's ({'characters': ['lucia', 'jason']}, run before everything else); 'completion' holds
+    ({'lucia': {'style': hex, 'colour': hex, ...}, 'jason': {...}}, the Wardrobe's Barber); 'nails' is nails.py's
+    ({'lucia': {'manicure': hex | 'none', 'pedicure': hex | 'none'}, 'jason': {...}}, the Wardrobe's nail salon: keep one
+    nail polish the character owns, or take them off); 'fixInventory'
+    is invrepair.py's ({'characters': ['lucia', 'jason']}, run before everything else); 'gunGear' is gungear.py's
+    ({'remove': [{'owner', 'gun', 'item', 'kit'}], 'reset': [{'owner', 'gun'}]}, the Wardrobe's Weapon parts: items
+    taken out from under a gun, run after the repair and before the rest); 'completion' holds
     one choice per Completion part, 'cheats' (challenges.apply_cheats: {'cheats': 'all' | [ids], 'story_flag': bool}, or
     the older {'trackers': ...}) among them; 'world' holds world.py's time, health
     and armour, player.py's 'lucia', 'jason' and 'relationship', levels.py's 'levels', growth.py's 'growth', fog.py's
@@ -404,9 +408,14 @@ def apply(b, edits):
     as bad_request otherwise). A bad_request names
     the part and the field it was about (named)."""
     fix_log = []
+    items0 = money.item_counts(b)                    # each inventory's Items entries before: item_note
     if edits.get('fixInventory'):                    # first: a character's inventory repaired (invrepair.py, experimental), so the
         import invrepair                             # parts below that refuse a damaged inventory can work on the repaired one
         b, fix_log = _step('fixInventory', invrepair.apply, b, edits['fixInventory'])
+    if edits.get('gunGear'):                         # items taken out from under a gun, or a gun reset to its standard kit
+        import gungear                               # (gungear.py, GitHub #199): before the held weapons are read, so the
+        b, glog = _step('gunGear', gungear.apply, b, edits['gunGear'])   # rest of the edit must keep what is left
+        fix_log += glog
     import guns                                      # every weapon, kit and part the characters hold (after a repair), so the
     held = guns.held_weapons(b)                      # edit can be refused if any of them would be gone afterwards
     b, log = _apply_core(b, edits)
@@ -438,6 +447,10 @@ def apply(b, edits):
         import items
         b, rlog = _step('removeItems', items.remove, b, edits['removeItems'])
         log += rlog
+    if edits.get('nails'):                            # the nail salon (nails.py, experimental): keep one manicure/pedicure
+        import nails                                  # row (taking the others out) or take them all out, through items.remove
+        b, nlog = _step('nails', nails.apply, b, edits['nails'])
+        log += nlog
     if edits.get('removeClothing'):                   # take owned garments back out of the wardrobe (removeclothes.py, #129, experimental)
         import removeclothes
         b, rlog = _step('removeClothing', removeclothes.apply, b, edits['removeClothing'])
@@ -545,7 +558,22 @@ def apply(b, edits):
                         'skippedPicks': names})
     if not edits.get('raw'):                         # Save data edits change values by hand: the owner's own choice
         guns.check_kept(held, guns.held_weapons(b), strict=False)
+    if log:
+        log += item_note(items0, money.item_counts(b))
     return b, log
+
+
+def item_note(before, after):
+    """A log line per character whose inventory the edit took past money.ITEM_MAX and past what it had before: more
+    Items entries than any save known to load on a PS5, so experimental (money.ITEM_HEADROOM; the page warns first)."""
+    out = []
+    for nth, (who, name) in enumerate((('lucia', 'Lucia'), ('jason', 'Jason'))):
+        n0, n1 = before.get(nth), after.get(nth)
+        if n0 is not None and n1 is not None and n1 > max(n0, money.ITEM_MAX):
+            out.append({'what': 'items', 'step': 'item_headroom', 'character': who, 'from': n0, 'to': n1, 'experimental': True,
+                        'label': 'Inventory slots (%s), past the %s a PS5 save is known to have loaded (experimental)'
+                                 % (name, format(max(n0, money.ITEM_MAX), ','))})
+    return out
 
 
 def _apply_core(b, edits):
@@ -858,7 +886,7 @@ COMPLETION_PARTS = ('compendium', 'discovery', 'challenges', 'gyms', 'activities
 # 'hideoutWatches' (hideoutwatches.py, the experimental gang hideout watch repair, issue #116) only takes luxury watch
 # garments out of the wardrobe and changes no 100% line either.
 # 'heistPrep' (heistprep.py, 1.55.0, experimental) adds cell towers rigged in Hidden Charges (issue #123) before The
-# Cartel Heist's finale; it changes no 100% line either.
+# Cartel Heist's finale, and (1.56.0) the Story fix Monty's intel (issue #13); it changes no 100% line either.
 COMPLETION_KEYS = COMPLETION_PARTS + ('stuntDiscovery', 'cheats', 'missedEvents', 'awards', 'storyFixes', 'hideoutWatches', 'heistPrep')
 # Discovery section categories for each stunt type (their found bits mirror numfound.<type> in every game save)
 STUNT_DISCOVERY = {'jumps': 0x07b59c95, 'base': 0xec841e35, 'bridges': 0x0f25b442, 'knife': 0xc8c1866f}

@@ -13,13 +13,14 @@ app's Credits view lists the same projects and contributors.
 | Project | By | Licence | What Save Garage uses |
 |---|---|---|---|
 | **[gta6-save-editor](https://github.com/CoreyLyu76/gta6-save-editor)** | [CoreyLyu76](https://github.com/CoreyLyu76) | GPL-3.0 | Save Garage started from it: the local service, the money editor and the GarlicSaves client. |
-| **[GarlicTransfer](https://github.com/earthonion/GarlicTransfer)** | [earthonion](https://github.com/earthonion) | GPL-3.0 | Save Garage uses its PS5 Data Transfer code and signs in to GarlicSaves the way it does. |
+| **[GarlicTransfer](https://github.com/earthonion/GarlicTransfer)** | [earthonion](https://github.com/earthonion) | GPL-3.0 | Save Garage uses its PS5 Data Transfer code, signs in to GarlicSaves the way it does, and talks to its save helper on your own jailbroken PS5 the way its local worker client does. |
 | **[GTA-VI-61-CheatCodes-Unlocker](https://github.com/Eizovoid/GTA-VI-61-CheatCodes-Unlocker)** | [EizoVoid](https://github.com/Eizovoid) | GPL-3.0 | Save Garage unlocks the 61 story cheats with its list of where the save keeps each one. |
 | **[gta6-ps5-to-victory](https://github.com/Noamb15/gta6-ps5-to-victory)** | [Noamb15](https://github.com/Noamb15) | MIT | Save Garage reads and writes the game's save container with code ported from it, for saves from an Xbox, VIctory and Whiplash. |
 | **[SaveRift native vehicle catalog](https://github.com/Joshhooger/HTOS-web/tree/main/static/gta6-cars/native)** | SaveRift contributors | Apache-2.0 | Stock vehicle part lists and configuration hashes (`engine/garagestock.py`) so added garage cars spawn complete with wheels, tyres, doors and bodywork. |
 | **[Neon Tide](https://github.com/NeonTideVI/neon-tide)** | [NeonTideVI](https://github.com/NeonTideVI) | GPL-3.0-or-later | Base wear-row findings, shared community vehicle part lists for `garage_seen` models absent from the native catalog and `garagedata.DONORS`, and the police look: the patrol Tempesta's and '19 Buffalo's part lists, the rows of a game-made Tempesta and the record number in bytes 24-25 (`engine/garagepolice.py`). |
 | **[GTAVIMap](https://jeanropke.github.io/GTAVIMap/)** | [jeanropke](https://github.com/jeanropke) | Its data may be reused, subject to the rights of the game's owners (its code may not) | Map data: the places on the Teleport map (`ui/map/places.json`, `ui/map/places-vehicles.json`): their positions, categories, names and notes. |
 | **[gta6-hash-database](https://github.com/NotHGM/gta6-hash-database)** | [NotHGM](https://github.com/NotHGM) | MIT | The clothing data (`engine/garmentdata.py`) names garments by hashing over the game's model file names it lists, and links each garment to its model. |
+| **[save-garage: My Mods edition](https://github.com/expcodes/save-garage)** | [expcodes](https://github.com/expcodes) | GPL-3.0 | The Merge Cars feature, ported from his fork: fitting parts, liveries and whole looks from any vehicle onto a parked car, with a 3D Workbench (`engine/mm_gmods154.py`, the part-swap code in `engine/garage.py`, and the Merge Cars tab in `ui/app.js`, `ui/garage3d.js`, `ui/viewer3d.js`). |
 
 In detail:
 
@@ -30,7 +31,10 @@ In detail:
   `engine/garlic.py`) is adapted from the device authorisation flow of its version 0.4.0 (`electron/device_auth.cjs`):
   the same two requests and the same pace, rewritten in Python, with stricter checks of every field GarlicSaves
   answers, the code's own expiry, a slower pace when GarlicSaves asks for one, and its own installation name
-  ("Save Garage").
+  ("Save Garage"). The local worker client (`engine/localworker.py`), which talks to GarlicTransfer's save helper on a
+  player's own jailbroken PS5 (the Sign in step's "Use my own jailbroken PS5", 1.56.0), follows its
+  `electron/local_worker.cjs` (release 0.4.15, commit 803c0e4): the same garlic-local-v1 frames in the same order and
+  the same checks of each one, rewritten in Python.
 - **GTA-VI-61-CheatCodes-Unlocker** (formerly GTA-VI-Early-Cheats): unlocking the 61 story cheats
   (`engine/cheatdata.py`, `challenges.apply_cheats`) uses its mapping of each cheat to its unlock entry, challenge
   tracker and button sequence (cheats.csv at commit 69df6155), and its finding that the story unlock marker lets the
@@ -92,6 +96,7 @@ and issues.
 |---|---|---|
 | **[bacedgod](https://github.com/bacedgod)** | The export for Garlic Manager on a jailbroken PS5, and the first Xbox save loaded on a PS5. | [#109](https://github.com/NotHGM/save-garage/pull/109) |
 | **[DKSus17](https://github.com/DKSus17)** | The Standout vehicles: 54 standout looks with their recipes (`engine/standoutdata.py`, `scripts/gen_standoutdata.py`), the picker, the PS5 tests and his own photos of them (`ui/art/standouts`). | [#92](https://github.com/NotHGM/save-garage/pull/92) |
+| **[expcodes](https://github.com/expcodes)** | The Merge Cars / My Mods feature: a Garage tab that fits parts, liveries and whole looks (tow rigs, police kits, rotors, snorkels, searchlights) from any vehicle onto your car, with a 3D Workbench, click-a-part, Randomize, Start fresh and Remove leftovers (`engine/mm_gmods154.py`, the part-swap code in `engine/garage.py`, and the Merge Cars tab in `ui/app.js`, `ui/garage3d.js`, `ui/viewer3d.js`, `ui/styles.css`). Ported from his fork with permission of the GPL-3.0 licence. | [expcodes/save-garage](https://github.com/expcodes/save-garage) |
 | **[HelloMoon-1](https://github.com/HelloMoon-1)** | PS5 Pro send-back support, the PS5 menu names in every language, troubleshooting for players in China, safer send-backs, reusing a download, saves on this computer, the transfer diagnostic, the save-padding fix, and the plate and spot-picker ideas. | [#10](https://github.com/NotHGM/save-garage/pull/10), [#14](https://github.com/NotHGM/save-garage/pull/14), [#18](https://github.com/NotHGM/save-garage/pull/18), [#23](https://github.com/NotHGM/save-garage/pull/23), [#35](https://github.com/NotHGM/save-garage/pull/35), [#31](https://github.com/NotHGM/save-garage/issues/31), [#32](https://github.com/NotHGM/save-garage/pull/32), [#33](https://github.com/NotHGM/save-garage/pull/33), [#34](https://github.com/NotHGM/save-garage/pull/34), [#40](https://github.com/NotHGM/save-garage/pull/40), [#42](https://github.com/NotHGM/save-garage/pull/42), [#41](https://github.com/NotHGM/save-garage/pull/41) |
 | **[ImNotTom](https://github.com/ImNotTom)** | The PS5 Pro findings behind the send-back fix. | [#10](https://github.com/NotHGM/save-garage/pull/10) |
 | **[LotteWS](https://github.com/LotteWS)** | The experimental Xbox cloud transfer on Windows: downloading GTA VI's cloud saves from an Xbox and sending edited ones back, tested on an Xbox Series X. | [#120](https://github.com/NotHGM/save-garage/pull/120) |
