@@ -4362,9 +4362,22 @@
       S.models3d = r && r.assets ? r : {failed: 'request_failed'};
       const base = S.models3d.assets?.base;
       if (base) {
-        try { S.models3d.manifest = await m3dManifest(base); } catch (e) {
+        const cpPromise = m3dFetchJson(new URL('carpics/manifest.json', base).href, {waits: [1500]}).then(j => gaCarpics(j, base)).catch(() => null);
+        cpPromise.then(cp => {
+          if (cp && S.models3d && !S.models3d.manifest?.carpics) {
+            S.models3d.manifest = {...(S.models3d.manifest || {}), carpics: cp};
+            if (S.tab === 'garage' && viewFor(S.state) === 'edit') gaRender();
+          }
+        });
+        try {
+          const mf = await m3dManifest(base);
+          const cp = await cpPromise;
+          if (mf && cp && !mf.carpics) mf.carpics = cp;
+          S.models3d.manifest = mf;
+        } catch (e) {
           // 1.56.0: what failed is kept, and the Outfit editor, Story hairstyles and Help say it, with Try again
-          S.models3d.manifest = null;
+          const cp = await cpPromise;
+          S.models3d.manifest = cp ? {carpics: cp} : null;
           S.models3d.error = m3dErrInfo(e, base);
           console.info('3D: the Save Garage assets list did not load', S.models3d.error);
         }
@@ -10086,6 +10099,7 @@
     return total;
   }
   function gaTrunks(s) {
+    if (!S.models3d) m3dLoad();
     const G = S.garage[s.file], X = gaIndex(G), cat = G.trunkCatalog || {sizes: [0, 2, 4, 6, 10], bags: [], commodities: [], presets: []};
     const bagById = new Map((cat.bags || []).map(b => [b.id, b]));
     const commById = new Map((cat.commodities || []).map(c => [c.id, c]));

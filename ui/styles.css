@@ -5030,6 +5030,7 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .gtr-veh.is-dirty:not(.is-on) { border-color: color-mix(in srgb, var(--sg-sun-gold, #fbd26b) 45%, transparent); }
 .gtr-vpic { width: 52px; height: 34px; border-radius: 7px; background: var(--sg-night-950, #09081b); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--sg-border-1, rgba(255,255,255,.07)); flex: none; }
 .gtr-vpic img, .gtr-vpic .ge-card-pic { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 0; }
+.gtr-vpic .ge-card-pic.is-render { object-fit: cover; }
 .gtr-vpic .icon { width: 1.2rem; height: 1.2rem; color: var(--sg-smoke, #a29fbb); }
 .gtr-vinfo { min-width: 0; display: grid; gap: .16rem; text-align: left; }
 .gtr-vtop { display: flex; align-items: center; justify-content: space-between; gap: .35rem; min-width: 0; }
@@ -5043,6 +5044,7 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .gtr-hero-l { display: flex; align-items: center; gap: .9rem; min-width: 0; }
 .gtr-hero-pic { width: 92px; height: 56px; border-radius: 10px; background: var(--sg-night-950, #09081b); border: 1px solid var(--sg-border-1, rgba(255,255,255,.1)); display: grid; place-items: center; overflow: hidden; flex: none; }
 .gtr-hero-pic img, .gtr-hero-pic .ge-card-pic { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 0; }
+.gtr-hero-pic .ge-card-pic.is-render { object-fit: cover; }
 .gtr-hero-pic .icon { width: 1.7rem; height: 1.7rem; color: var(--sg-smoke, #a29fbb); }
 .gtr-hero-t { min-width: 0; text-align: left; }
 .gtr-hero-t h3 { margin: 0 0 .25rem; font-family: var(--sg-font-display, "Archivo SG", sans-serif); font-size: 1.25rem; letter-spacing: -.01em; text-align: left; }
