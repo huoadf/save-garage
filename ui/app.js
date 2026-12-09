@@ -11719,11 +11719,11 @@
     const spots = (garage?.spots || []).filter(o => !o.car).sort((p, q) => p.index - q.index);
     const exp = gaExpOn(s.file), room = gaVehicles(s.file, plan) < (G.maxVehicles || 40);
     const spot = (tgtSo ? spots.find(o => o.id === tgtSo.id) : null) || spots.find(o => o.id === W.standoutSpot) || spots[0];
-    const soTargetNote = !rep && tgtSo ? `<div class="callout info ga-target" id="ga-so-target"><span>Next standout goes to</span> <span class="ga-where-to">${gaPropIn(tgtSo.garage.prop)} · <span>${esc(`Spot ${tgtSo.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">Any spot</button></span></div>` : '';
     const picks = Object.entries(g.add).filter(([, a]) => a.standout).sort((p, q) => p[1].uid - q[1].uid);
     // replacing a parked car (ga-replace): a configuration goes into its spot in place, so the garage/spot picker and
     // the free-spot checks don't apply. The spot must be inside a standard garage (gaStandoutGarage), as a standout add is.
     const rep = S.ga.replaceFor && S.ga.replaceFor.file === s.file ? S.ga.replaceFor : null;
+    const soTargetNote = !rep && tgtSo ? `<div class="callout info ga-target" id="ga-so-target"><span>Next standout goes to</span> <span class="ga-where-to">${gaPropIn(tgtSo.garage.prop)} · <span>${esc(`Spot ${tgtSo.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">Any spot</button></span></div>` : '';
     const repSpot = rep ? plan.spots.get(rep.spot) : null;
     const repOk = !!(rep && repSpot && gaStandoutGarage(repSpot.garage));
     const cardCan = rep ? !!(exp && repOk) : !!(exp && room && spot);
