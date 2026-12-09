@@ -11446,11 +11446,12 @@
     const repFor = S.ga.replaceFor && S.ga.replaceFor.file === s.file ? S.ga.replaceFor : null;
     const repSpot = repFor && plan.spots.get(repFor.spot);
     const repCfg = repFor && repSpot && gaStandoutGarage(repSpot.garage)
-      ? ` <button type="button" class="link" data-act="ga-sub" data-sub="special">${esc(T('Or replace it with a game configuration look'))}</button>` : '';
+      ? ` <button type="button" class="link" data-act="ga-sub" data-sub="special">${esc(T('Or replace it with a standout or game look'))}</button>` : '';
     const repGoes = repFor ? `<div class="callout info ga-target" id="ga-replace-bar"><span>Choosing a replacement for</span> <span class="nm" data-no-i18n>${esc(repFor.label || repFor.ident)}</span>${repSpot ? ` <span class="ga-where-to">${gaPropIn(repSpot.garage.prop)} · <span>${esc(`Spot ${repSpot.index + 1}`)}</span></span>` : ''}<button class="btn small quiet" data-act="ga-repl-cancel">Cancel</button>${repCfg}</div>` : '';
     // the spot picked under Your garages, which the next car takes (pull request #41)
+    const tgtSoBtn = to && gaStandoutGarage(to.garage) ? `<button class="btn small" data-act="ga-sub" data-sub="special">${ic('trophy')}Standout vehicles</button>` : '';
     const goes = !repFor && to ? `<div class="callout info ga-target" id="ga-target"><span>Next car goes to</span> <span class="ga-where-to">${gaPropIn(to.garage.prop)}${to.garage.ambient ? ' · <span>Parking</span>' : ''}
-        · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>` : '';
+        · <span>${esc(`Spot ${to.index + 1}`)}</span></span><span class="ga-target-acts">${tgtSoBtn}<button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">First free spot</button></span></div>` : '';
     const callables = X.models.filter(m => m.callable);
     const slotCars = X.models.filter(m => m.slotCar);
     const sbDef = gaSlotDefault(G) || slotCars[0]?.model || '';
@@ -11666,10 +11667,13 @@
       : elsewhere ? ga3Problem('No free spot in a standard garage you own. A standout goes only inside a standard garage, not in a safehouse, an edition garage or parking.',
         'Give a garage under Garages and properties, or remove a car under Your garages.', props, 'so-why-note', gaStandoutWhy(plan))
       : ga3Problem('No free spot in a garage you own.', 'Give a garage under Garages and properties, or remove a car under Your garages.', props);
-    const garage = garages.find(x => x.key === W.standoutGarage) || garages[0];
+    const tgtId = gaTarget(s.file, plan), tgtO = tgtId ? plan.spots.get(tgtId) : null;
+    const tgtSo = tgtO && !tgtO.car && gaStandoutGarage(tgtO.garage) ? tgtO : null;
+    const garage = (tgtSo ? garages.find(x => x.key === tgtSo.garage.key) : null) || garages.find(x => x.key === W.standoutGarage) || garages[0];
     const spots = (garage?.spots || []).filter(o => !o.car).sort((p, q) => p.index - q.index);
     const exp = gaExpOn(s.file), room = gaVehicles(s.file, plan) < (G.maxVehicles || 40);
-    const spot = spots.find(o => o.id === W.standoutSpot) || spots[0];
+    const spot = (tgtSo ? spots.find(o => o.id === tgtSo.id) : null) || spots.find(o => o.id === W.standoutSpot) || spots[0];
+    const soTargetNote = !rep && tgtSo ? `<div class="callout info ga-target" id="ga-so-target"><span>Next standout goes to</span> <span class="ga-where-to">${gaPropIn(tgtSo.garage.prop)} · <span>${esc(`Spot ${tgtSo.index + 1}`)}</span></span><span class="ga-target-acts"><button class="btn small quiet" data-act="ga-sub" data-sub="mine">Your garages</button><button class="btn small quiet" data-act="ga-target-clear">Any spot</button></span></div>` : '';
     const picks = Object.entries(g.add).filter(([, a]) => a.standout).sort((p, q) => p[1].uid - q[1].uid);
     // replacing a parked car (ga-replace): a configuration goes into its spot in place, so the garage/spot picker and
     // the free-spot checks don't apply. The spot must be inside a standard garage (gaStandoutGarage), as a standout add is.
@@ -11684,7 +11688,7 @@
         <p>The game’s standout looks of ordinary cars, each with its own parts and wheels, from DKSus17’s research. Each recipe is checked before anything is written, and each car goes in without a tracker, into a free spot of a garage you already own. Police standouts are under Police & emergency.</p>
         <p>Tested on a PS5 by DKSus17 (4 December 2026, firmware 14.40): all of these loaded, worked and stayed after saving and reloading, added by an earlier Save Garage. This version adds them the same way but without a tracker, which a PS5 has not shown yet. Photos by DKSus17.</p></div>
       ${exp ? '' : ga3Problem('Standout vehicles are added only with Experimental on.', 'Turn on Experimental at the top of this tab.', ga3ExpBtn(), 'so-exp-note')}
-      ${rep ? repNote : noSpot}
+      ${rep ? repNote : soTargetNote + noSpot}
       ${rep ? '' : gaPickList(s, plan, picks, 'so')}
       <div class="finder wd-tools so-tools"><span class="search">${ic('search')}<input type="search" id="ga-standout-query" data-ga-standout-query aria-label="Search standout vehicles" placeholder="Search standout vehicles" value="${esc(query)}"></span>
         ${rep ? '' : `<label class="ga-sel"><span>Garage</span><select id="ga-standout-garage" ${exp && garage ? '' : 'disabled'}>
@@ -19815,11 +19819,13 @@
         const plan = gaPlan(s.file), spot = plan.spots.get($('#ga-standout-spot')?.value);
         if (!spot || spot.car || !gaStandoutGarage(spot.garage) || gaVehicles(s.file, plan) >= (G.maxVehicles || 40)) return;
         S.ga.standoutGarage = spot.garage.key; S.ga.standoutSpot = '';
+        if (S.ga.target?.file === s.file && S.ga.target.spot === spot.id) S.ga.target = null;
         // an aircraft standout goes in called with ScooterBrothers, in the default road car's slot (changed on its pick)
         const slot = so.called ? gaSlotDefault(G) : null;
         if (so.called && !slot) return;
         gaPut(g, {model: so.model, standout: so.preset, spot: spot.id, record: 'donor', ...(slot ? {slotModel: slot} : {})});
         gaTidy(s.file); gaRender();
+        toast(`Added ${so.name} to ${gaPropText(spot.garage.prop)} · Spot ${spot.index + 1}.`);
         return;
       }
       if (a === 'ga-add') {
@@ -19982,7 +19988,11 @@
       if (a === 'ga-here') {                    // the next car goes to this spot; switches straight to Add a car
         const spot = b.dataset.spot, on = S.ga.target?.file === s.file && S.ga.target.spot === spot;
         S.ga.target = on ? null : {file: s.file, spot};
-        if (!on) S.ga.sub = 'add';
+        if (!on) {
+          const o = gaPlan(s.file).spots.get(spot);
+          if (o && gaStandoutGarage(o.garage)) { S.ga.standoutGarage = o.garage.key; S.ga.standoutSpot = o.id; }
+          S.ga.sub = 'add';
+        }
         gaRender();
         if (!on) { $('#ga-target')?.scrollIntoView({block: 'center', behavior: motionOK() ? 'smooth' : 'auto'}); $('#ga-q')?.focus({preventScroll: true}); }
         return;
@@ -20530,8 +20540,8 @@
     if (el.dataset.m3q !== undefined) { m3dPick(el.value, el); return; }   // a 3D quality menu (every 3D view, Help)
     if (el.dataset.w3d !== undefined) { w3dChange(el); return; }        // the 3D outfit view's body shape and light
     if (el.dataset.w3e !== undefined) { w3eChange(el); return; }        // the 3D editor's outfit, sort and filters
-    if (el.id === 'ga-standout-garage') { S.ga.standoutGarage = el.value; S.ga.standoutSpot = ''; gaRender(); return; }
-    if (el.id === 'ga-standout-spot') { S.ga.standoutSpot = el.value; return; }
+    if (el.id === 'ga-standout-garage') { S.ga.target = null; S.ga.standoutGarage = el.value; S.ga.standoutSpot = ''; gaRender(); return; }
+    if (el.id === 'ga-standout-spot') { S.ga.target = null; S.ga.standoutSpot = el.value; return; }
     if (el.dataset.worldProfile !== undefined) { onProfilePick(el); return; }   // World: the criminal profile pick
     if (el.dataset.worldProfileLevel !== undefined) { onProfileLevel(el); return; }   // World: the breaking-point level pick
     if (el.dataset.tpView !== undefined) { tpSwitch(el.value); return; }
