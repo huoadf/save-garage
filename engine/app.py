@@ -37,7 +37,7 @@ elif os.name == 'nt':
     GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
-VERSION = '1.56.0'
+VERSION = '1.56.2'
 PORT = int(os.environ.get('SAVEGARAGE_PORT', '7283'))          # 7283 spells SAVE on a phone keypad
 # The UI listens on this computer only unless SAVEGARAGE_HOST says otherwise. SAVEGARAGE_ALLOW lists the client
 # networks that may use the UI and API (default: this computer). The Host and Origin checks below also accept
@@ -618,9 +618,30 @@ def load_signin():
 # build downloads and stages a newer signed version, installed on the next start; a source checkout or any other
 # layout only shows that one is out. The page's update prompt can install one version the user chooses
 # (/api/update/install) and skip one (skipVersion).
+def _force_restart_watch():
+    """Wait until no save/PS5 job is active and SRV['s'] is listening, then restart to install a forced update."""
+    while True:
+        with LOCK:
+            if SRV['s'] is not None and JOB['status'] != 'running':
+                if RESTART.is_set() or not UPDATER.ready():
+                    return
+                RESTART.set()
+                break
+        time.sleep(0.5)
+    time.sleep(0.3)
+    try:
+        SRV['s'].shutdown()
+    except Exception:
+        pass
+
+
+def _on_force_update(_version):
+    threading.Thread(target=_force_restart_watch, name='force-update-restart', daemon=True).start()
+
+
 UPDATER = updater.Updater(VERSION, updater.detect(ROOT, VERSION, DESKTOP), proxy=G.proxy,
-                          busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', False) is True,
-                          skip=CFG.get('skipVersion'))
+                          busy=lambda: JOB['status'] == 'running', auto=CFG.get('autoUpdate', True) is not False,
+                          skip=CFG.get('skipVersion'), on_force=_on_force_update)
 RESTART = threading.Event()                                 # set by /api/update/restart: main() starts Save Garage again
 SRV = {'s': None}
 

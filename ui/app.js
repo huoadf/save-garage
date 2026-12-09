@@ -493,7 +493,7 @@
     bad_archive: 'the download holds unsafe files', bad_package: 'the download isn’t a Save Garage build for this computer',
     disk: 'the update couldn’t be saved on this computer', install_failed: 'the new version couldn’t be put in place',
     start_failed: 'the new version didn’t start', internal: 'something went wrong'};
-  const RELEASES = 'https://github.com/NotHGM/save-garage/releases';
+  const RELEASES = 'https://github.com/huoadf/save-garage/releases';
   // why a GarlicSaves sign-in stopped (state.garlic.signin.error; {0} is the HTTP status of GarlicSaves' answer)
   const SIGNIN_ERR = {
     unreachable: ERR.garlic_unreachable, rate_limited: RATE_LIMITED,
@@ -18606,8 +18606,9 @@
   }
   // the prompt by itself: a newer version this page hasn't shown yet, not skipped, not put off, and nothing else going on
   function updMaybePrompt(u) {
-    if (window.SG_DEMO || updDlg || !updIsNew(u) || !u.latest || u.skip === u.latest) return;
-    if (S.updPrompted === u.latest || updLater() === u.latest || S.restarting || u.restarting) return;
+    if (window.SG_DEMO || updDlg || !updIsNew(u) || !u.latest || (u.skip === u.latest && !u.force)) return;
+    if (u.force && u.action !== 'download' && !S.updWant && !S.restarting && !u.restarting) S.updWant = u.latest;
+    if (S.updPrompted === u.latest || (!u.force && updLater() === u.latest) || S.restarting || u.restarting) return;
     if (running() || $('dialog[open]') || !S.state?.version) return;
     S.updPrompted = u.latest;
     openUpdate(true);
@@ -18633,7 +18634,9 @@
   }
   // each state: a version the user chose to install restarts as soon as it is staged and no task runs
   function updFollow(u) {
-    if (!u || !S.updWant) return;
+    if (!u) return;
+    if (u.force && updIsNew(u) && u.action !== 'download' && !S.updWant && !S.restarting && !u.restarting) S.updWant = u.latest;
+    if (!S.updWant) return;
     if (u.latest !== S.updWant || u.status === 'failed' || u.action === 'download' || u.status === 'current') { if (u.status !== 'checking') S.updWant = null; return; }
     if (u.action === 'restart' && u.canRestart && !running() && !S.restarting && !u.restarting) { S.updWant = null; updRestart(); }
   }

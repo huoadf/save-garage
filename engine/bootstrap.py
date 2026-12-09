@@ -93,6 +93,62 @@ def skipped(layout):
     return v if updater.parse_version(v) else None
 
 
+def _is_frozen_win(layout=None, journal=None):
+    return (layout is not None and layout.flavour == 'windows' and bool(layout.build.get('frozen'))) or (
+        journal is not None and journal.get('flavour') == 'windows' and bool(journal.get('frozen')))
+
+
+def _wait_pid(pid, timeout_ms=15000):
+    if os.name != 'nt' or pid <= 0:
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, int(pid))
+        if h:
+            try:
+                k32.WaitForSingleObject(h, int(timeout_ms))
+            finally:
+                k32.CloseHandle(h)
+    except Exception:
+        pass
+    time.sleep(0.15)
+
+
+def apply_frozen_windows(argv):
+    """Run from <data>/update/staged/SaveGarage/SaveGarage.exe --apply-update ... after the running EXE exits."""
+    if len(argv) < 5:
+        os._exit(1)
+    inst = Path(argv[0])
+    old_pid = int(argv[1])
+    upd = Path(argv[2])
+    v_to = argv[3]
+    v_from = argv[4]
+    app_args = argv[argv.index('--') + 1:] if '--' in argv[5:] else []
+    _wait_pid(old_pid)
+    sys.argv = [str(inst / 'SaveGarage.exe')] + app_args
+    layout = updater.Layout(inst / '_internal', mode='install', flavour='windows', install=inst,
+                            build={'flavour': 'windows', 'version': v_from, 'frozen': True}, desktop=True)
+    lock = updater.FileLock(upd / 'install.lock')
+    if not lock.acquire(wait=LOCK_WAIT):
+        say('another update is in progress.')
+        _flush()
+        os._exit(1)
+    try:
+        if _recover(layout, upd) == 'busy':
+            _flush()
+            os._exit(1)
+        st = updater.staged_info(upd, layout)
+        if st and st.get('version') == v_to:
+            _install(layout, upd, st, lock)
+        else:
+            restart(layout, _cwd_after(layout.install))
+    finally:
+        lock.release()
+    # _install either calls wait_and_exit (never returns) or returned after rollback
+    restart(layout, _cwd_after(layout.install))
+
+
 def _run(root):
     trial = os.environ.pop(updater.TRIAL_ENV, None)        # not passed on to restarts or helper processes
     chosen = os.environ.pop(updater.CHOSEN_ENV, None)      # Update and restart: the version the user chose (same)
@@ -156,6 +212,17 @@ def _run(root):
                 say('%s is ready and installs when no other Save Garage is running.' % st['version'])
                 updater.log(upd, '%s waiting: web UI port is busy' % st['version'])
             else:
+                if _is_frozen_win(layout):
+                    staged_exe = upd / 'staged' / TOP / 'SaveGarage.exe'
+                    if staged_exe.is_file():
+                        updater.log(upd, 'handing off frozen update %s -> %s' % (layout.version, st['version']))
+                        cmd = [str(staged_exe), '--apply-update', str(layout.install), str(os.getpid()),
+                               str(upd), st['version'], layout.version, '--'] + sys.argv[1:]
+                        lock.release()
+                        updater.release_run_lock()
+                        _flush()
+                        subprocess.Popen(cmd, env=dict(os.environ))
+                        os._exit(0)
                 _install(layout, upd, st, lock)
         updater.hold_run_lock(upd)
     finally:
@@ -479,7 +546,7 @@ class LinuxPlan:
 
 
 def plan_for(layout, journal=None, st=None):
-    if layout.flavour == 'linux':
+    if layout.flavour == 'linux' or _is_frozen_win(layout, journal):
         return LinuxPlan(journal['install'] if journal else layout.install)
     if journal is None:
         return AppPlan.make(layout, st)
@@ -492,7 +559,7 @@ def journal_ok(j, layout):
         return False
     if os.path.normcase(os.path.abspath(j['install'])) != os.path.normcase(str(layout.install)):
         return False
-    if layout.flavour == 'linux':
+    if layout.flavour == 'linux' or _is_frozen_win(layout, j):
         return True
     items, new, absent = j.get('items'), j.get('new'), j.get('absent', [])
     return (isinstance(items, list) and isinstance(new, list) and isinstance(absent, list) and all(_rel_ok(r) for r in items)
@@ -504,6 +571,8 @@ def command(layout):
     """The command that starts the installed version, with this start's options."""
     if layout.flavour == 'linux':
         return [str(layout.install / 'SaveGarage')] + sys.argv[1:]
+    if _is_frozen_win(layout):
+        return [str(layout.install / 'SaveGarage.exe')] + sys.argv[1:]
     return [sys.executable, str(layout.root / 'engine' / 'main.py')] + sys.argv[1:]
 
 
@@ -667,7 +736,8 @@ def _install(layout, upd, st, lock):
         updater.log(upd, 'could not copy %s: %r' % (v_to, e))
         say('the update could not be copied (%r); starting %s.' % (e, v_from))
         return
-    journal = dict(plan.journal(), flavour=layout.flavour, to=v_to, attempt=n, step='swap', at=int(time.time()))
+    journal = dict(plan.journal(), flavour=layout.flavour, to=v_to, attempt=n, step='swap', at=int(time.time()),
+                   **({'frozen': True} if _is_frozen_win(layout) else {}))
     journal['from'] = v_from
     updater.write_json(upd / 'journal.json', journal)
     _preload()
@@ -733,7 +803,7 @@ def _recover(layout, upd):
     path = upd / 'journal.json'
     if not os.path.lexists(path):
         try:
-            (LinuxPlan if layout.flavour == 'linux' else AppPlan).tidy(layout.install)
+            (LinuxPlan if (layout.flavour == 'linux' or _is_frozen_win(layout)) else AppPlan).tidy(layout.install)
             if not updater.others_running(upd):
                 for p in upd.glob('incoming-*'):
                     _rmtree(p, quiet=True)
@@ -751,7 +821,7 @@ def _recover(layout, upd):
     if updater.others_running(upd):
         return 'busy'
     if j is None:                           # cut off before it was written in full: go by the folders
-        j = dict((LinuxPlan(layout.install) if layout.flavour == 'linux' else AppPlan.from_folders(layout.install)).journal(),
+        j = dict((LinuxPlan(layout.install) if (layout.flavour == 'linux' or _is_frozen_win(layout)) else AppPlan.from_folders(layout.install)).journal(),
                  to='?', step='swap')
         j['from'] = '?'
     say('an update to %s did not finish; putting %s back.' % (j.get('to'), j.get('from')))

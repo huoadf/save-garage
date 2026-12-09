@@ -67,6 +67,9 @@ if __name__ == '__main__':
         mod = sys.argv[2]
         sys.argv = [mod] + sys.argv[3:]
         runpy.run_module(mod, run_name='__main__', alter_sys=True)
+    elif len(sys.argv) >= 2 and sys.argv[1] == '--apply-update':
+        import bootstrap
+        bootstrap.apply_frozen_windows(sys.argv[2:])
     else:
         _options(sys.argv[1:])
         import bootstrap                # installs an update downloaded earlier, before the app's modules load

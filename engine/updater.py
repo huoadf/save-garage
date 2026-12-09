@@ -51,15 +51,15 @@ if os.name == 'nt':
 else:
     import fcntl
 
-REPO = 'NotHGM/save-garage'
+REPO = 'huoadf/save-garage'
 # The public half of the release key (Ed25519, raw 32 bytes), fingerprint
-# SHA256:869f51ec785be3965a30092c9f9efab9a553096f3d6e95ed585ab691ab325e0a (the SHA-256 of these bytes). Only a
+# SHA256:9c9bfa3e13c318a00cc5bed7b60a955f442ee33acfed1253620898f05d7a2088 (the SHA-256 of these bytes). Only a
 # SHA256SUMS.txt signed with its private key is ever installed. The private key is kept by the maintainer, outside every
 # repository; scripts/sign_release.py signs each release with it.
-PUBLIC_KEY = bytes.fromhex('6f0bfbc6f95630242a67f5559cdc2254de0cc75f52b385075b21d56e9e8b3f51')
-USER_AGENT = 'SaveGarage-update-check (+https://github.com/NotHGM/save-garage)'
-NOTES = 'https://github.com/NotHGM/save-garage/releases/tag/v%s'
-CHECK_EVERY = 6 * 3600                  # seconds between automatic checks
+PUBLIC_KEY = bytes.fromhex('1deb87523f2174201d2f71397457ab8c51fd9cb86725e5ea59ef44f55e03527c')
+USER_AGENT = 'SaveGarage-update-check (+https://github.com/huoadf/save-garage)'
+NOTES = 'https://github.com/huoadf/save-garage/releases/tag/v%s'
+CHECK_EVERY = 900                       # seconds between automatic checks (15 min so pushed updates arrive fast)
 FIRST_CHECK = 1                         # seconds after start-up: straight away, once the page can be served
 NOTES_LIMIT, TITLE_LIMIT = 20000, 120   # characters of a release's notes and name kept for the page
 MANUAL_GAP = 10                         # a manual check this soon after the last one just shows that one
@@ -92,6 +92,7 @@ BUNDLE_RE = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._ -]{0,63}')        # a top-leve
 # names Windows treats as devices, whatever follows a dot and with trailing spaces ("con .txt", "COM¹", "CONIN$")
 WIN_RESERVED = re.compile(r'(con|prn|aux|nul|clock\$|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]) *', re.I)
 LINUX_TOP = ('SaveGarage', '_internal', 'build.json')               # what a Linux folder must hold
+WINDOWS_BUNDLE_TOP = ('SaveGarage.exe', '_internal', 'build.json')  # what a frozen Windows folder must hold
 
 
 class UpdateError(Exception):
@@ -116,8 +117,10 @@ def newer(a, b):
     return pa is not None and pb is not None and pa > pb
 
 
-def notes_url(version):
-    return NOTES % version if parse_version(version) else 'https://github.com/NotHGM/save-garage/releases'
+def notes_url(version, tag=None):
+    if isinstance(tag, str) and tag:
+        return 'https://github.com/%s/releases/tag/%s' % (REPO, tag)
+    return NOTES % version if parse_version(version) else ('https://github.com/%s/releases' % REPO)
 
 
 # ---------------------------------------------------------------- where things are
@@ -250,10 +253,10 @@ def _names(v):
                                        and n.rstrip(' .') == n for n in v) and len(set(n.lower() for n in v)) == len(v)
 
 
-def _bundle_names(v):
-    """build.json's "files" of a Linux build: the top-level names of its folder, which must include LINUX_TOP."""
+def _bundle_names(v, req=LINUX_TOP):
+    """build.json's "files" of a frozen PyInstaller build: the top-level names of its folder, which must include req."""
     return (isinstance(v, list) and all(isinstance(n, str) and BUNDLE_RE.fullmatch(n) and n.rstrip(' .') == n for n in v)
-            and len(set(v)) == len(v) and all(n in v for n in LINUX_TOP))
+            and len(set(v)) == len(v) and all(n in v for n in req))
 
 
 def _can_write(d):
@@ -318,7 +321,17 @@ def detect(root, version, desktop, platform=None, executable=None, frozen=None, 
     out.flavour, out.build, out.install = flavour, build, install
     if flavour != platform:
         return out
-    if flavour == 'linux':
+    if flavour == 'windows' and frozen and build.get('frozen') is True:
+        if not (_same(exe, install / 'SaveGarage.exe') and _same(root, install / '_internal')):
+            return out
+        try:
+            names = set(os.listdir(install))
+        except OSError:
+            return out
+        if not _bundle_names(build.get('files'), WINDOWS_BUNDLE_TOP) or not names <= (set(build['files']) | {'.update'}):
+            return out
+        writable = [install.parent, install]
+    elif flavour == 'linux':
         if not (frozen and _same(exe, install / 'SaveGarage') and _same(root, install / '_internal')):
             return out
         # the whole folder is renamed on update, so it must hold the release's files and nothing else (not, say, a
@@ -527,8 +540,8 @@ class Source:
         s = os.environ.get('SAVEGARAGE_UPDATE_SERVER', '')
         return cls(s if re.fullmatch(r'http://127\.0\.0\.1:[0-9]{2,5}', s) else None)
 
-    def file(self, version, name):
-        return '%sv%s/%s' % (self.files, version, name)
+    def file(self, version, name, tag=None):
+        return '%s%s/%s' % (self.files, tag or ('v%s' % version), name)
 
 
 # control characters other than tab and newline, and the ones that turn text direction around (which could make a line
@@ -567,7 +580,10 @@ def latest_release(fetch, source):
     if rel.get('draft') is not False or rel.get('prerelease') is not False:
         return None
     tag = rel.get('tag_name')
-    if not isinstance(tag, str) or not tag.startswith('v') or not parse_version(tag[1:]):
+    if not isinstance(tag, str):
+        return None
+    ver = tag[1:] if tag.startswith('v') else tag[len('save-garage-custom-v'):] if tag.startswith('save-garage-custom-v') else None
+    if not parse_version(ver):
         return None
     assets = {}
     for a in rel.get('assets') or []:
@@ -575,7 +591,8 @@ def latest_release(fetch, source):
             assets[a['name']] = a.get('size') if isinstance(a.get('size'), int) else 0
     title, _ = clean_text(rel.get('name'), TITLE_LIMIT, one_line=True)
     notes, cut = clean_text(rel.get('body'), NOTES_LIMIT)
-    return {'version': tag[1:], 'assets': assets, 'title': title, 'notes': notes, 'cut': cut}
+    force = bool(re.search(r'\[(?:force|forced)\]', '%s\n%s' % (title, notes), re.I))
+    return {'version': ver, 'tag': tag, 'force': force, 'assets': assets, 'title': title, 'notes': notes, 'cut': cut}
 
 
 def parse_sums(data):
@@ -741,6 +758,15 @@ def check_package(top, flavour, version, files, skipped):
         if not ok:
             raise UpdateError('bad_package', 'not the Linux build of %s' % version)
         return build
+    if flavour == 'windows' and (top / 'build.json').is_file():
+        build = read_json(top / 'build.json')
+        if build and build.get('frozen') is True:
+            ok = (build.get('flavour') == 'windows' and build.get('version') == version and (top / 'SaveGarage.exe').is_file()
+                  and (top / '_internal').is_dir() and _bundle_names(build.get('files'), WINDOWS_BUNDLE_TOP)
+                  and set(os.listdir(top)) <= set(build['files']))
+            if not ok:
+                raise UpdateError('bad_package', 'not the Windows EXE build of %s' % version)
+            return build
     app = top / 'app'
     build = read_json(app / 'build.json')
     if not (build and build.get('flavour') == flavour and build.get('version') == version and _names(build.get('files'))
@@ -766,8 +792,11 @@ def staged_info(update_dir, layout):
     st = read_json(Path(update_dir) / 'staged' / 'staged.json')
     if not st or st.get('flavour') != layout.flavour or not newer(st.get('version'), layout.version):
         return None
-    if layout.flavour != 'linux' and (st.get('build') or {}).get('runtime') != layout.build.get('runtime'):
+    frozen_win = layout.flavour == 'windows' and bool(layout.build.get('frozen'))
+    if layout.flavour != 'linux' and not frozen_win and (st.get('build') or {}).get('runtime') != layout.build.get('runtime'):
         return None                             # staged by a copy with another Python runtime (they share the data folder)
+    if frozen_win and not (st.get('build') or {}).get('frozen'):
+        return None
     if shell_install(layout) and not shell_ok(st.get('build') or {}):
         return None                             # staged by the zip or a newer desktop app: needs a newer shell
     files = st.get('files')
@@ -786,7 +815,7 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
     """Download, check and unpack release `rel` (from latest_release) into <update_dir>/staged.
     Returns 'ready', or 'manual' when it needs a new Python runtime and has to be downloaded by hand. phase('verify') is
     called once the download is in, before its checksum and contents are checked."""
-    v, flavour = rel['version'], layout.flavour
+    v, tag, flavour = rel['version'], rel.get('tag'), layout.flavour
     name = ASSETS[flavour].format(v=v)
     assets = rel['assets']
     if SUMS not in assets or SIG not in assets:
@@ -795,8 +824,8 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
         raise UpdateError('no_asset', name)
     if assets[name] > ASSET_LIMIT:
         raise UpdateError('too_large', 'the release says %d bytes' % assets[name])
-    sums = fetch.get(source.file(v, SUMS), SUMS_LIMIT, 30)
-    sig = fetch.get(source.file(v, SIG), SIG_LIMIT, 30)
+    sums = fetch.get(source.file(v, SUMS, tag=tag), SUMS_LIMIT, 30)
+    sig = fetch.get(source.file(v, SIG, tag=tag), SIG_LIMIT, 30)
     listed = verified_sums(sums, sig, v, key)
     if name not in listed:
         raise UpdateError('no_asset', name)
@@ -814,18 +843,21 @@ def stage(fetch, source, layout, rel, update_dir, progress=None, key=None, stop=
             def sink(b):
                 h.update(b)
                 f.write(b)
-            fetch.get(source.file(v, name), ASSET_LIMIT, 900, sink=sink, progress=progress, stop=stop)
+            fetch.get(source.file(v, name, tag=tag), ASSET_LIMIT, 900, sink=sink, progress=progress, stop=stop)
         if phase:
             phase('verify')
         if h.hexdigest() != listed[name]:
             raise UpdateError('bad_checksum')
         tree = work / 'tree'
         tree.mkdir()
-        skip = (lambda rel_: rel_.startswith('%s/app/python/' % TOP)) if flavour == 'windows' else None
+        frozen_win = flavour == 'windows' and bool(layout.build.get('frozen'))
+        skip = (lambda rel_: rel_.startswith('%s/app/python/' % TOP)) if (flavour == 'windows' and not frozen_win) else None
         files, skipped = unpack(archive, tree, 'tar' if name.endswith('.tar.gz') else 'zip', skip)
         build = check_package(tree / TOP, flavour, v, files, skipped)
         archive.unlink()
-        if flavour != 'linux' and build['runtime'] != layout.build.get('runtime'):
+        if flavour != 'linux' and not frozen_win and build['runtime'] != layout.build.get('runtime'):
+            return 'manual'
+        if frozen_win and not build.get('frozen'):
             return 'manual'
         if shell_install(layout) and not shell_ok(build):
             return 'manual'                     # it needs a newer desktop app, which is installed by hand
@@ -861,7 +893,7 @@ class Updater:
     and drops what it staged (bootstrap.py doesn't install while they are off); a version the user chose stays. A
     skipped version (skip, config.json "skipVersion") is never downloaded or kept on its own."""
 
-    def __init__(self, version, layout, proxy='', busy=None, auto=True, source=None, fetch=None, key=None, skip=None):
+    def __init__(self, version, layout, proxy='', busy=None, auto=True, source=None, fetch=None, key=None, skip=None, on_force=None):
         self.version, self.layout = version, layout
         self.dir = layout.data / 'update'
         self.fetch = fetch or Fetcher(proxy)
@@ -870,17 +902,19 @@ class Updater:
         self.auto = bool(auto)
         self.skip = skip if parse_version(skip) else None
         self.key = key                          # tests only: a key other than PUBLIC_KEY
+        self.on_force = on_force                # optional callback when a forced update is staged & ready
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.manual = False
         self.want = False                       # install_now asked: the next check downloads the latest version
         self.chosen = None                      # the version the user chose to install, whatever `auto` says
+        self.force_version = None               # version marked [FORCE] in GitHub release title/notes
         self.release = None                     # the latest release seen in this run (for its notes)
         self.thread = None
         self.last = 0.0                         # time.monotonic() of the last check
         # final: the version can't be installed from here (bootstrap.py gave up on it, or it needs a new runtime)
         self.st = {'status': 'idle', 'latest': None, 'error': None, 'progress': None, 'total': None, 'checked': None,
-                   'installed': None, 'phase': None, 'final': False}
+                   'installed': None, 'phase': None, 'final': False, 'force': False, 'tag': None}
         if layout.mode != 'install':
             return
         if FIRST_RUN['version'] == version:
@@ -919,8 +953,8 @@ class Updater:
         return {'auto': self.auto, 'mode': self.layout.mode, 'why': self.layout.why, 'flavour': self.layout.flavour,
                 'status': s['status'], 'current': self.version, 'latest': s['latest'], 'error': s['error'],
                 'progress': s['progress'], 'total': s['total'], 'checked': s['checked'], 'installed': s['installed'],
-                'notes': notes_url(s['latest'] or self.version), 'phase': s['phase'], 'skip': self.skip,
-                'chosen': chosen, 'action': self.action(s)}
+                'notes': notes_url(s['latest'] or self.version, s.get('tag')), 'phase': s['phase'], 'skip': self.skip,
+                'chosen': chosen, 'force': bool(s.get('force')), 'action': self.action(s)}
 
     def notes(self):
         """The release notes of the latest version seen in this run, for GET /api/update/notes."""
@@ -929,7 +963,7 @@ class Updater:
         if not rel:
             return {'version': None, 'title': '', 'notes': '', 'cut': False, 'url': notes_url(None)}
         return {'version': rel['version'], 'title': rel.get('title') or '', 'notes': rel.get('notes') or '',
-                'cut': bool(rel.get('cut')), 'url': notes_url(rel['version'])}
+                'cut': bool(rel.get('cut')), 'url': notes_url(rel['version'], rel.get('tag'))}
 
     def ready(self):
         """Whether a staged update is there for the next start to install: with automatic updates on (and not a
@@ -950,9 +984,9 @@ class Updater:
             log(self.dir, 'could not drop the staged update: %r' % (e,))
 
     def _wanted(self, v):
-        """Whether version v may be downloaded and kept: the user chose it, or automatic updates are on and it isn't
-        skipped. A download in progress checks this as it goes (stage's stop)."""
-        return v == self.chosen or (self.auto and v != self.skip)
+        """Whether version v may be downloaded and kept: the user chose it, a forced update requests it, or automatic
+        updates are on and it isn't skipped. A download in progress checks this as it goes (stage's stop)."""
+        return v == self.chosen or v == self.force_version or (self.auto and v != self.skip)
 
     def set_auto(self, on):
         self.auto = bool(on)
@@ -1073,14 +1107,23 @@ class Updater:
             self.release = rel if rel and newer(rel['version'], self.version) else None
             self.st['checked'] = int(time.time())
         v = rel['version'] if rel else None
+        force = bool(rel and rel.get('force'))
+        tag = rel.get('tag') if rel else None
         if not v or not newer(v, self.version):
             if keep_ready:
-                self._set(status='ready', latest=prev['latest'])
+                self._set(status='ready', latest=prev['latest'], force=False, tag=None)
             else:
-                self._set(status='current', latest=v)
+                self._set(status='current', latest=v, force=False, tag=tag)
             return
+        if force:
+            with self.lock:
+                self.force_version = v
+                self.chosen = v
+            self._set(force=True, tag=tag)
+        else:
+            self._set(force=False, tag=tag)
         if self.layout.mode != 'install':
-            self._set(status='available', latest=v)     # shown with a link: a checkout or another layout
+            self._set(status='available', latest=v, force=force, tag=tag)     # shown with a link: a checkout or another layout
             return
         rec = read_json(self.dir / 'state.json') or {}
         bad = rec.get('failed')
@@ -1099,6 +1142,8 @@ class Updater:
         st = staged_info(self.dir, self.layout)
         if st and st['version'] == v:
             self._set(status='ready', latest=v)
+            if force and self.on_force:
+                self.on_force(v)
             return
         self._set(status='downloading', latest=v, progress=0, phase='download',
                   total=rel['assets'].get(ASSETS[self.layout.flavour].format(v=v)) or None)
@@ -1132,6 +1177,8 @@ class Updater:
             self._set(status='available', latest=v, progress=None, error=None, phase=None)
             return
         self._set(status='ready', latest=v, progress=None, error=None, phase=None)
+        if force and self.on_force:
+            self.on_force(v)
 
 
 # ---------------------------------------------------------------- restarting
