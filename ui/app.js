@@ -10413,7 +10413,7 @@
     const expBar = `<div class="ga-exp-top${expOn ? ' is-on' : ''}"><label class="toggle exp-switch"><input type="checkbox" role="switch" id="ga-exp" data-ga-exp aria-describedby="ga-exp-top-help" ${expOn ? 'checked' : ''}><span class="track" aria-hidden="true"></span> ${sign('caution')}<strong>Experimental</strong></label>
       <p class="note" id="ga-exp-top-help">Unlocks what no PS5 has tested yet: story safehouses, impound lots, garages never on sale, cars without a record, and mods and liveries from the 3D editor.</p></div>`;
     // 1.53.0: each sub-tab opens with one sentence and its steps (GA3_LEAD); Your garages marks the step the player is on
-    const [leadT, leadSteps] = GA3_LEAD[sub];
+    const [leadT, leadSteps] = GA3_LEAD[sub] || GA3_LEAD.mine;
     const mineStep = sub !== 'mine' ? -1 : Object.keys(S.ga.open).some(k => k.startsWith(s.file + ':') && S.ga.open[k]) ? 2 : S.ga.garageKey ? 1 : 0;
     const lead = `<div class="ga3-lead"><p class="ga3-lead-t">${leadT}</p>${ga3Steps(leadSteps, mineStep)}</div>`;
     return head + expBar + `<div class="ga-sum" id="ga-sum">${gaSummary(s, plan)}</div>` + gaSubTabs(s, plan, sub) + `<div class="ga-stage" id="ga-stage" role="tabpanel" aria-labelledby="ga-tab-${sub}">${lead}${body}</div>`;
@@ -10658,6 +10658,7 @@
     police: ['Add police cars, fire trucks and ambulances.', ['Pick a look', 'Select Add', GA3_SAVE]],
     special: ['Add edition cars, standout looks and special vehicles.', ['Pick a car', 'Select Add', GA3_SAVE]],
     props: ['Give your save garages and properties, so you have more spots.', ['Turn on a garage or property', GA3_SAVE]],
+    share: ['Share your parked cars as codes or files, or import a shared car into this save.', ['Paste a vehicle code or open a file', 'Choose a spot and select Add', GA3_SAVE]],
   };
   // the changes waiting on a spot: a car picked for it, a parked car removed, replaced or changed
   function ga3SpotWaiting(file, o) {
