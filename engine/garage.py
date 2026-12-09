@@ -1016,7 +1016,7 @@ TRUNK_COMMODITIES = (
     {'id': 'f0c21b48', 'label': 'Jewelry High', 'unitValue': 210, 'bag': '970d49ae'},
     {'id': '961ede90', 'label': 'Jewelry Low', 'unitValue': 90, 'bag': '970d49ae'},
 )
-TRUNK_QTY_MAX = 999999
+TRUNK_QTY_MAX = 99
 TRUNK_PRESETS = (
     {'id': 'marked_t5_99', 'label': 'Marked Bills T5 Bag (×99 — ~$300,000)', 'item': '0f8b3aa4', 'qty': 1,
      'contents': [{'item': 'faef2a6a', 'qty': 99}]},

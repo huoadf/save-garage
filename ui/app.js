@@ -10132,7 +10132,7 @@
       </button>`;
     }).join('');
 
-    const st = gaTrunkState(s.file, sel), val = gaTrunkVal(G, st.slots), qtyMax = cat.qtyMax || 999999;
+    const st = gaTrunkState(s.file, sel), val = gaTrunkVal(G, st.slots), qtyMax = cat.qtyMax || 99;
     const byIdx = new Map(st.slots.map(sl => [sl.slotIndex, sl]));
     const commOpts = (cat.commodities || []).map(c => `<option value="${esc(c.id)}">${esc(c.label)}${c.unitValue ? ` ($${nf.format(c.unitValue)})` : ''}</option>`).join('');
     const sizePills = (cat.sizes || [0, 2, 4, 6, 10]).map(n =>
@@ -10163,13 +10163,12 @@
           const cm = commById.get(c.item);
           const clbl = cm?.label || ('0x' + c.item);
           const sub = cm?.unitValue ? `$${nf.format(cm.unitValue * (c.qty || 0))}` : `0x${c.item}`;
-          const valInput = cm?.unitValue ? `<label class="gtr-val-wrap" title="Set target $ value in this bag ($${cm.unitValue}/unit)"><span>$</span><input class="gtr-val" type="number" min="${cm.unitValue}" step="${cm.unitValue}" value="${cm.unitValue * (c.qty || 1)}" data-ga-tr-cval="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-unit="${cm.unitValue}" aria-label="Target dollar value"></label>` : '';
+          const valInput = cm?.unitValue ? `<label class="gtr-val-wrap" title="Set target $ value in this bag ($${cm.unitValue}/unit, max $${nf.format(cm.unitValue * qtyMax)})"><span>$</span><input class="gtr-val" type="number" min="${cm.unitValue}" max="${cm.unitValue * qtyMax}" step="${cm.unitValue}" value="${cm.unitValue * (c.qty || 1)}" data-ga-tr-cval="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-unit="${cm.unitValue}" aria-label="Target dollar value"></label>` : '';
           return `<div class="gtr-comm">
             <div class="gtr-comm-l"><span class="gtr-comm-name">${esc(clbl)}</span><span class="gtr-comm-sub">${esc(sub)}</span></div>
             <div class="gtr-comm-r">
               ${valInput}
-              <button type="button" class="gtr-qbtn" data-act="ga-tr-setqty" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-qty="99" title="Set to 99">99</button>
-              <button type="button" class="gtr-qbtn" data-act="ga-tr-setqty" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-qty="999" title="Set to 999">999</button>
+              <button type="button" class="gtr-qbtn" data-act="ga-tr-setqty" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" data-qty="99" title="Set to max (99)">99</button>
               <input class="gtr-qty" type="number" min="1" max="${qtyMax}" value="${c.qty || 1}" data-ga-tr-cqty="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" aria-label="Quantity">
               <button type="button" class="gtr-qbtn" data-act="ga-tr-rmc" data-guid="${esc(sel.guid)}" data-slot="${i}" data-ci="${ci}" title="Remove commodity">×</button>
             </div>
@@ -10245,7 +10244,7 @@
         <div class="gtr-toolbar">
           <div class="gtr-acts">
             ${st.size > 0 ? `<button type="button" class="btn small primary" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="marked_t5_99">Fill all with Marked Bills T5 ×99</button>
-              <label class="gtr-val-wrap" title="Target dollar value per bag ($3,030/unit Marked Bills T5)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="3030" step="3030" value="300000" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
+              <label class="gtr-val-wrap" title="Target dollar value per bag ($3,030/unit Marked Bills T5, max 99 = $299,970)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="3030" max="${3030 * qtyMax}" step="3030" value="${3030 * qtyMax}" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
               <button type="button" class="btn small" data-act="ga-tr-fillval" data-guid="${esc(sel.guid)}">Fill all to $</button>
               <button type="button" class="btn small quiet" data-act="ga-tr-clear" data-guid="${esc(sel.guid)}">Clear all</button>` : ''}
           </div>
@@ -10268,7 +10267,7 @@
     if (!G) return;
     const g = gaDraft(s.file), a = b.dataset.act, guid = b.dataset.guid, v = (G.vehicles || []).find(x => x.guid === guid);
     if (!v) return;
-    const slot = Number(b.dataset.slot), qtyMax = G.trunkCatalog?.qtyMax || 999999;
+    const slot = Number(b.dataset.slot), qtyMax = G.trunkCatalog?.qtyMax || 99;
     if (a === 'ga-tr-sel') { S.ga.trunkGuid = guid; gaTrunkRender(); return; }
     if (a === 'ga-tr-size') {
       const sz = parseInt(b.dataset.size, 10);
@@ -10353,7 +10352,7 @@
   function gaTrunkChange(el) {
     const s = slotOf(S.slot), G = s && S.garage[s.file];
     if (!G) return;
-    const d = el.dataset, qtyMax = G.trunkCatalog?.qtyMax || 999999;
+    const d = el.dataset, qtyMax = G.trunkCatalog?.qtyMax || 99;
     if (d.gaTrSize !== undefined) {
       const v = (G.vehicles || []).find(x => x.guid === d.gaTrSize);
       if (!v) return;
