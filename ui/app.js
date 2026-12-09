@@ -12783,21 +12783,17 @@
       <div class="ge-pick"><h4 class="ge-sec-h ga3-h" id="ge-cars-h"><span class="ga3-h-n" aria-hidden="true">1</span>Your cars</h4><ul class="ge-cars" aria-labelledby="ge-cars-h">${cards}</ul></div>
       <div class="ge-grid">
         <section class="ge-main gp-editor ge-editor" id="ge-editor" aria-labelledby="ge-ed-h">
-          <div class="gp-ed-head"><h4 class="ga-sub vh" id="ge-ed-h">3D view</h4>${cars.length > 1 ? (() => { const i = cars.findIndex(c => c.id === car.id), at = k => cars[(i + k + cars.length) % cars.length].id;
-            return `<div class="mm-carsw"><button type="button" class="btn small quiet" data-act="ge-car" data-car="${esc(at(-1))}" aria-label="Previous car" title="Previous car"><span class="mm-left">${ic('arrow-right')}</span></button><select data-mm-carsel aria-label="Car to edit (My Mods)" data-no-i18n>${cars.map(c => `<option value="${esc(c.id)}"${c.id === car.id ? ' selected' : ''}>${esc(c.label)} · ${esc(c.where)}</option>`).join('')}</select><button type="button" class="btn small quiet" data-act="ge-car" data-car="${esc(at(1))}" aria-label="Next car" title="Next car">${ic('arrow-right', true)}</button><span class="mm-carsw-n">${i + 1}/${cars.length}</span></div>${mmOnCar(s, car)}`; })() : `<span class="gp-ed-name" data-no-i18n>${esc(car.label)}</span>`}</div>
+          <div class="gp-ed-head"><h4 class="ga-sub vh" id="ge-ed-h">3D view</h4><span class="gp-ed-name" data-no-i18n>${esc(car.label)}</span></div>
           <div class="gp-stage-wrap ge-view">
             <div class="gp-stage m3d-stage" data-ge3d-host data-no-i18n tabindex="0" role="img" aria-roledescription="${esc(T('3D model'))}" aria-label="${esc(`${T('3D model')}: ${car.label}`)}" aria-describedby="ge-keys"></div>
             ${loaded || E.want ? '' : `<div class="gp-poster">${src.gv || src.one ? `<button type="button" class="btn primary" data-act="ge-load">${ic('eye')}Load the 3D view</button>
               <p class="note">${esc(`About ${M3D_MB(asm?.bytes || src.one?.size || 0)} MB`)}</p>` : `<p class="note">${srcNote}</p>`}</div>`}
-            ${mmPickBox(s, car)}
             <div class="ge-cams" role="group" aria-label="${esc(T('View controls'))}">
               ${cam('left', 'Turn left', '⟲', 'is-turn')}${cam('in', 'Zoom in', ic('plus'))}${cam('reset', 'Reset view', ic('refresh'))}${cam('out', 'Zoom out', ic('minus'))}${cam('right', 'Turn right', '⟳', 'is-turn')}
               <button type="button" data-act="ge-spin" aria-pressed="${!!vw?.spin}" ${dis} aria-label="${esc(T('Turntable'))}" title="${esc(T('Turntable'))}">${ic('refresh')}</button>
-              <button type="button" class="mm-solo" data-act="pm-solo" aria-pressed="${!!GE.solo}" ${dis} title="Show only the parts from other cars (hide this car), then click one to hide or remove it">${GE.solo ? 'Show car' : 'Parts only'}</button>
               ${vw?.hasSirens ? `<button type="button" data-act="ge-lights" aria-pressed="${!!vw.sirens.on}" ${dis} aria-label="${esc(T('Light bar'))}" title="${esc(T('Light bar'))}">${ic('sparkles')}</button>` : ''}
             </div>
           </div>
-          <p class="ge-fine mm-pick-hint">${PM_BADGE} Click a part from another car in the 3D view to hide or remove it. <b>Parts only</b> hides this car so you can reach every part.</p>
           <p class="vh" id="ge-keys">Arrow keys turn the car, plus and minus zoom.</p>
           <p class="m3d-msg ge-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
           <div class="m3d-opts gp-opts">
@@ -12808,10 +12804,9 @@
           ${m3dWhyNote()}
           <p class="note m3d-src">${srcNote}${asm?.missing?.length ? ` <span>${esc(T(car.kind === 'model' ? 'Some parts picked have no 3D model yet, so the car is shown without them.' : 'Some parts picked have no 3D model yet, so the car is shown without them. They will still be fitted when you save.'))}</span>` : ''}</p>
         </section>
-        <div class="ge-shop ge-mods mm-shop" aria-labelledby="ge-mods-h">
-          <div class="ge-shop-head"><h4 class="ga-sub" id="ge-mods-h">${PM_BADGE} Workbench</h4>
-            ${nPicked ? `<button type="button" class="btn small quiet" data-act="ge-reset">${ic('restore')}Undo own-part changes</button>` : ''}</div>
-          ${pmSearchBox()}
+        <div class="ge-shop ge-mods" aria-labelledby="ge-mods-h">
+          <div class="ge-shop-head"><h4 class="ga-sub ga3-h" id="ge-mods-h"><span class="ga3-h-n" aria-hidden="true">2</span>Mods and livery</h4>
+            ${nPicked ? `<button type="button" class="btn small quiet" data-act="ge-reset">${ic('restore')}Undo changes to this car</button>` : ''}</div>
           ${why ? ga3Problem(esc(T(why)), fix ? esc(T(fix)) : '') : ''}
           <p class="ge-fine">One part per slot, from the game’s own parts for this model.</p>
           ${car.kind === 'add' && canWrite ? gaSirenCtl(s.file, null, car.key, car.a) : ''}
