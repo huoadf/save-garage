@@ -1004,7 +1004,7 @@ TRUNK_BAGS = (
     {'id': '0f8b3aa4', 'label': 'Jewelry Stash Bag (B)', 'kind': 'jewelry'},
 )
 TRUNK_COMMODITIES = (
-    {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1200, 'bag': '8c703474'},
+    {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1600, 'bag': '8c703474'},
     {'id': '446b2ffd', 'label': 'Crystal (Meth)', 'unitValue': 830, 'bag': '8c703474'},
     {'id': 'befb879f', 'label': 'Weed', 'unitValue': 0, 'bag': '8c703474'},
     {'id': '2344ad8c', 'label': 'Lean', 'unitValue': 0, 'bag': '8c703474'},
@@ -1017,9 +1017,9 @@ TRUNK_COMMODITIES = (
     {'id': 'f0c21b48', 'label': 'Jewelry High', 'unitValue': 210, 'bag': '970d49ae'},
     {'id': '961ede90', 'label': 'Jewelry Low', 'unitValue': 90, 'bag': '970d49ae'},
 )
-TRUNK_QTY_MAX = 99
+TRUNK_QTY_MAX = 999999
 TRUNK_PRESETS = (
-    {'id': 'cocaine_99', 'label': 'Cocaine Bag (×99 — $118,800)', 'item': '8c703474', 'qty': 1,
+    {'id': 'cocaine_99', 'label': 'Cocaine Bag (×99 — $158,400)', 'item': '8c703474', 'qty': 1,
      'contents': [{'item': 'e60d02f5', 'qty': 99}]},
     {'id': 'meth_99', 'label': 'Crystal / Meth Bag (×99 — $82,170)', 'item': '8c703474', 'qty': 1,
      'contents': [{'item': '446b2ffd', 'qty': 99}]},
@@ -1040,6 +1040,7 @@ _TRUNK_BAG_BY_ID = {b['id']: b for b in TRUNK_BAGS}
 _TRUNK_COMM_BY_ID = {c['id']: c for c in TRUNK_COMMODITIES}
 TRUNK_CATALOG = {
     'sizes': [0, 2, 4, 6, 10],
+    'qtyMax': TRUNK_QTY_MAX,
     'bags': list(TRUNK_BAGS),
     'commodities': list(TRUNK_COMMODITIES),
     'presets': list(TRUNK_PRESETS),
