@@ -1004,7 +1004,7 @@ TRUNK_BAGS = (
     {'id': '0f8b3aa4', 'label': 'Jewelry Stash Bag (B)', 'kind': 'jewelry'},
 )
 TRUNK_COMMODITIES = (
-    {'id': 'faef2a6a', 'label': 'Marked Bills T5', 'unitValue': 3030, 'bag': '0f8b3aa4'},
+    {'id': 'faef2a6a', 'label': 'Marked Bills T5', 'unitValue': 3600, 'bag': '0f8b3aa4'},
     {'id': '4d394efd', 'label': 'Marked Bills T4', 'unitValue': 2500, 'bag': '0f8b3aa4'},
     {'id': '0e75d177', 'label': 'Marked Bills T3', 'unitValue': 2000, 'bag': '0f8b3aa4'},
     {'id': '20b875fc', 'label': 'Marked Bills T2', 'unitValue': 1800, 'bag': '970d49ae'},
@@ -1018,7 +1018,7 @@ TRUNK_COMMODITIES = (
 )
 TRUNK_QTY_MAX = 99
 TRUNK_PRESETS = (
-    {'id': 'marked_t5_99', 'label': 'Marked Bills T5 Bag (×99 — ~$300,000)', 'item': '0f8b3aa4', 'qty': 1,
+    {'id': 'marked_t5_99', 'label': 'Marked Bills T5 Bag (×99 — $356,400)', 'item': '0f8b3aa4', 'qty': 1,
      'contents': [{'item': 'faef2a6a', 'qty': 99}]},
     {'id': 'cocaine_99', 'label': 'Cocaine Bag (×99 — $158,400)', 'item': '8c703474', 'qty': 1,
      'contents': [{'item': 'e60d02f5', 'qty': 99}]},

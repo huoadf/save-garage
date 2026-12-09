@@ -10139,7 +10139,7 @@
       `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
     ).join('');
     const quickPresets = [
-      ['marked_t5_99', 'Marked Bills T5 ×99', '~$300k'],
+      ['marked_t5_99', 'Marked Bills T5 ×99', '$356.4k'],
       ['cocaine_99', 'Cocaine ×99', '$158.4k'],
       ['meth_99', 'Crystal ×99', '$82.2k'],
       ['weed_99', 'Weed ×99', ''],
@@ -10244,7 +10244,7 @@
         <div class="gtr-toolbar">
           <div class="gtr-acts">
             ${st.size > 0 ? `<button type="button" class="btn small primary" data-act="ga-tr-fill" data-guid="${esc(sel.guid)}" data-preset="marked_t5_99">Fill all with Marked Bills T5 ×99</button>
-              <label class="gtr-val-wrap" title="Target dollar value per bag ($3,030/unit Marked Bills T5, max 99 = $299,970)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="3030" max="${3030 * qtyMax}" step="3030" value="${3030 * qtyMax}" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
+              <label class="gtr-val-wrap" title="Target dollar value per bag ($3,600/unit Marked Bills T5, max 99 = $356,400)"><span>Bag target $</span><input class="gtr-val" type="number" id="tr-target-val-${esc(sel.guid)}" min="3600" max="${3600 * qtyMax}" step="3600" value="${3600 * qtyMax}" placeholder="Target $ per bag" aria-label="Bag target dollars"></label>
               <button type="button" class="btn small" data-act="ga-tr-fillval" data-guid="${esc(sel.guid)}">Fill all to $</button>
               <button type="button" class="btn small quiet" data-act="ga-tr-clear" data-guid="${esc(sel.guid)}">Clear all</button>` : ''}
           </div>
@@ -10288,8 +10288,8 @@
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-fillval') {
-      const dollars = Math.max(3030, parseInt($(`#tr-target-val-${guid}`)?.value || '300000', 10) || 300000);
-      const qty = Math.max(1, Math.min(qtyMax, Math.round(dollars / 3030)));
+      const dollars = Math.max(3600, parseInt($(`#tr-target-val-${guid}`)?.value || '356400', 10) || 356400);
+      const qty = Math.max(1, Math.min(qtyMax, Math.round(dollars / 3600)));
       const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
       tr.size = n;
       tr.slots = Array.from({length: n}, (_, i) => ({slotIndex: i, item: '0f8b3aa4', qty: 1, contents: [{item: 'faef2a6a', qty}]}));
