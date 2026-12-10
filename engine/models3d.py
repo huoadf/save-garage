@@ -133,7 +133,7 @@ def page_csp(html, cfg):
     import hashlib
     hashes = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode()
               for m in IMPORTMAP.finditer(html)]
-    connect, img = ["'self'", 'blob:', 'https://discord.com'], ["'self'", 'data:', 'blob:']
+    connect, img = ["'self'", 'blob:', 'https://discord.com'], ["'self'", 'data:', 'blob:', 'https://www.gtabase.com/images/gta-6/']
     o = origin_of(settings(cfg)['assetsBase'])
     if o:
         connect.append(o)

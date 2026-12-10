@@ -2292,6 +2292,12 @@ def slot_items(slot):
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['barber'] = None
             out['errors']['barber'] = repr(e)[:200]
+        try:                                    # Lucia <-> Mandy character look swap (mandy.py)
+            import mandy
+            out['mandy'] = mandy.read(b)
+        except Exception as e:
+            out['mandy'] = None
+            out['errors']['mandy'] = repr(e)[:200]
         try:                                    # the nail salon: Lucia's manicure and pedicure now, and the sets she owns (nails.py)
             import nails
             out['nails'] = nails.read(b)
@@ -3411,6 +3417,10 @@ def patch_edits(body):
         if not isinstance(body['nails'], dict):
             raise ValueError('nails must be an object')
         edits['nails'] = body['nails']
+    if body.get('mandy'):                       # Lucia <-> Mandy character look swap (mandy.py, experimental)
+        if not isinstance(body['mandy'], dict):
+            raise ValueError('mandy must be an object')
+        edits['mandy'] = body['mandy']
     if body.get('garage'):                      # the Garage section's cars and properties (garage.py)
         if not isinstance(body['garage'], dict):
             raise ValueError('garage must be an object')
@@ -6556,6 +6566,27 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, cloud_check())
             except Fail as e:
                 return self._send(404, {'error': e.code})
+        if path == '/api/mymods/hq':                   # MY MODS: Import 3D models (mmhq.py): the import now, and what ui/mm-hq holds
+            import mmhq
+            return self._send(200, mmhq.status(UI))
+        if path == '/api/gtabase-img':
+            u = (parse_qs(url.query).get('u') or [''])[0]
+            if not u.startswith('https://www.gtabase.com/images/gta-6/'):
+                return self.send_error(400)
+            try:
+                import urllib.request
+                req = urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.gtabase.com/'})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    data = r.read()
+                    ct = r.headers.get('Content-Type', 'image/jpeg')
+                self.send_response(200)
+                self.send_header('Content-Type', ct)
+                self.send_header('Cache-Control', 'public, max-age=86400')
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception:
+                self.send_error(502)
+            return
         if path == '/api/mymods/origwords':            # MY MODS: every car's part words in the save as downloaded (Start fresh)
             slot = slot_by_file((parse_qs(url.query).get('file') or [''])[0]) if STATE['session'] else None
             if not slot:
@@ -6675,6 +6706,15 @@ class H(BaseHTTPRequestHandler):
             path = self.path.split('?')[0]
             if path == '/api/mymods/reload':           # MY MODS: hot reload of changed engine files (no restart)
                 return self._send(200, mymods_reload())
+            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import'):   # MY MODS: Import 3D models (mmhq.py): one step of its folder picker; bring a folder into ui/mm-hq
+                import mmhq
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:      # this computer's folders: only from this computer
+                    raise Fail('forbidden')
+                folder = body.get('path') if isinstance(body, dict) else ''
+                try:
+                    return self._send(200, mmhq.ls(str(folder or '')) if path.endswith('/ls') else mmhq.start(folder, UI))
+                except mmhq.ImportError_ as e:
+                    raise Fail(str(e))
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
                 if not isinstance(body, dict) or body.get('key') not in draft_keys():
                     raise Fail('bad_slot')       # only a save open now: a draft never lands on another save
