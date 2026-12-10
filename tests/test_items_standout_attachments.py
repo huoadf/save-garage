@@ -59,6 +59,26 @@ class ForceStandoutAttachmentsTests(unittest.TestCase):
             items._choice({'add': [{'owner': 'lucia', 'item': MICRO_PART, 'gun': MICRO, 'kit': MICRO_PART}]})
         self.assertEqual(ctx.exception.args[0], 'bad_request')
 
+    def test_variant_kit_on_second_gun_row(self):
+        import test_guns_copy_recipes as tgc
+        std_kit = int(itemcatalog.GUNS[MICRO]['kit'], 16)
+        w = int(MICRO, 16)
+        ks = int(items.ITEMS[std_kit]['s'], 16)
+        rkit = int(REWARD_KIT, 16)
+        rslot = int(items.ITEMS[rkit]['s'], 16)
+        lw = [
+            (w, guns.OWNED_SLOT, 'container', 0, guns.INVENTORY_ID['lucia'], [(-1, std_kit, ks, 1, True)]),
+            (w, guns.OWNED_SLOT, 'container', 0, guns.INVENTORY_ID['lucia'], [(-1, rkit, rslot, 1, False)]),
+        ]
+        two_row_save = tgc.make_save(lucia_w=lw)
+        out, _ = savedit.apply(two_row_save, {
+            'items': {'add': [{'owner': 'lucia', 'item': KOZLOV_PART, 'gun': MICRO, 'kit': REWARD_KIT, 'force': True}]}
+        })
+        _, invs = guns._inventories(fl.Save(out).text(M.SEC_INV))
+        st = items._State(invs[0], 'lucia')
+        self.assertIn(rkit, st.guns[w]['kits'])
+        self.assertIn(int(KOZLOV_PART, 16), st.guns[w]['kit_parts'][rkit])
+
 
 if __name__ == '__main__':
     unittest.main()

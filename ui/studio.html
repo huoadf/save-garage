@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#06070c">
+  <meta name="referrer" content="no-referrer">
+  <title>GTA VI 3D Car Studio · Save Garage</title>
+  <link rel="icon" href="art/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/onest-text.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/archivo-display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="studio.css">
+  <script type="importmap">{"imports": {"three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/examples/jsm/"}}</script>
+  <script defer src="art/pictures.js"></script>
+  <script defer src="quality3d.js"></script>
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+  <!-- Full-bleed 100vw x 100vh 3D Viewport -->
+  <div class="st-viewport" id="st-viewport">
+    <div class="st-canvas-host" id="st-canvas-host" tabindex="0"></div>
+  </div>
+
+  <!-- Top Floating Glass Bar -->
+  <header class="st-top">
+    <div class="st-glass st-top-l">
+      <a class="st-pill-link" href="./" title="Back to Save Garage">←</a>
+      <button type="button" class="st-car-btn" id="btn-car-picker" aria-haspopup="dialog">
+        <img id="cur-car-thumb" alt="" width="56" height="32" hidden>
+        <span class="st-car-meta">
+          <span class="st-car-name" id="cur-car-name">Loading vehicles…</span>
+          <span class="st-car-sub" id="cur-car-sub">Switch any GTA VI car ▾</span>
+        </span>
+      </button>
+      <div class="st-sep"></div>
+      <label class="st-inline-sel" title="Factory vehicle configuration">
+        <span>Config</span>
+        <select id="sel-config" disabled></select>
+      </label>
+      <label class="st-inline-sel" title="3D quality">
+        <span>Detail</span>
+        <select id="sel-quality">
+          <option value="web">Normal</option>
+          <option value="hd">High HD</option>
+          <option value="simple">Simple</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="st-glass st-top-r">
+      <span class="st-status-dot" id="st-status">Connecting…</span>
+      <div class="st-sep"></div>
+      <button type="button" class="st-act-btn" id="btn-compare" title="Hold to preview factory stock">Compare</button>
+      <button type="button" class="st-act-btn" id="btn-hide-hud" title="Hide UI for clean view (Press H)">Hide UI</button>
+      <button type="button" class="st-act-btn" id="btn-photo" title="Download 3D PNG photo">Photo</button>
+      <button type="button" class="st-act-btn" id="btn-export-build" title="Export build JSON">Export</button>
+      <button type="button" class="st-act-btn" id="btn-import-build" title="Import build JSON">Import</button>
+      <input type="file" id="file-import" accept="application/json,.json" hidden>
+      <button type="button" class="st-cta" id="btn-send-save" title="Stage these mods into your Save Garage save">Save to Game</button>
+    </div>
+  </header>
+
+  <!-- Left Floating Quick-Controls Rail -->
+  <aside class="st-rail" aria-label="Quick Studio Controls">
+    <button type="button" class="st-rail-btn" id="btn-spin" aria-pressed="true" title="Turntable spin">
+      <span class="st-ic">⟳</span><span>Spin</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-headlights" aria-pressed="false" title="Headlights On/Off">
+      <span class="st-ic">☀</span><span>Lights</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-underglow-quick" aria-pressed="false" title="Underglow Neon">
+      <span class="st-ic">✦</span><span>Neon</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-stage-cycle" title="Cycle studio environment">
+      <span class="st-ic">◐</span><span id="lbl-stage">Showroom</span>
+    </button>
+    <div class="st-rail-div"></div>
+    <button type="button" class="st-rail-btn" id="btn-open-doors" aria-pressed="false" disabled title="Open/Close Doors">
+      <span class="st-ic">▯</span><span>Doors</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-open-hood" aria-pressed="false" disabled title="Open/Close Hood">
+      <span class="st-ic">⌓</span><span>Hood</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-open-trunk" aria-pressed="false" disabled title="Open/Close Trunk">
+      <span class="st-ic">▭</span><span>Trunk</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-sirens" aria-pressed="false" hidden title="Emergency Light Bar">
+      <span class="st-ic">⚡</span><span>Sirens</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-solo-foreign" aria-pressed="false" hidden title="Show merged donor parts only">
+      <span class="st-ic">◈</span><span>Merged</span>
+    </button>
+    <div class="st-rail-div"></div>
+    <button type="button" class="st-rail-btn" id="btn-wireframe" aria-pressed="false" title="Wireframe mesh view">
+      <span class="st-ic">⌗</span><span>Wire</span>
+    </button>
+    <button type="button" class="st-rail-btn" id="btn-reset-all" title="Reset everything to stock">
+      <span class="st-ic">↺</span><span>Reset</span>
+    </button>
+  </aside>
+
+  <!-- Bottom Floating Camera Angles Bar -->
+  <nav class="st-glass st-cam-bar" aria-label="Camera Presets">
+    <button type="button" class="st-cam is-active" data-cam="hero">Hero</button>
+    <button type="button" class="st-cam" data-cam="front">Front</button>
+    <button type="button" class="st-cam" data-cam="side">Side</button>
+    <button type="button" class="st-cam" data-cam="rear">Rear</button>
+    <button type="button" class="st-cam" data-cam="wheels">Wheels</button>
+    <button type="button" class="st-cam" data-cam="mirrors">Mirrors</button>
+    <button type="button" class="st-cam" data-cam="cabin">Cabin</button>
+    <button type="button" class="st-cam" data-cam="low">Low</button>
+    <button type="button" class="st-cam" data-cam="top">Top</button>
+    <div class="st-sep"></div>
+    <label class="st-check" title="Auto-glide camera when editing parts">
+      <input type="checkbox" id="chk-autofocus" checked>
+      <span>Auto-cam</span>
+    </label>
+  </nav>
+
+  <!-- Floating Photo Mode Reveal Pill -->
+  <button type="button" class="st-glass st-unhide" id="btn-show-hud" hidden>Show Studio UI (H)</button>
+
+  <!-- Right Floating Glass Configurator Dock -->
+  <aside class="st-glass st-dock" id="st-dock" aria-label="Car Customizer">
+    <nav class="st-tabs" role="tablist">
+      <button type="button" class="st-tab is-active" role="tab" data-tab="paint">Paint</button>
+      <button type="button" class="st-tab" role="tab" data-tab="wheels">Wheels</button>
+      <button type="button" class="st-tab" role="tab" data-tab="parts">Body</button>
+      <button type="button" class="st-tab" role="tab" data-tab="lights">Lights</button>
+      <button type="button" class="st-tab" role="tab" data-tab="liveries">Livery</button>
+      <button type="button" class="st-tab" role="tab" data-tab="merge">Merge</button>
+    </nav>
+
+    <!-- Live Click-in-3D Direct Material / Mesh Painter -->
+    <div class="st-inspect-card" id="st-inspect-card" hidden>
+      <div class="st-inspect-top">
+        <div>
+          <div class="st-inspect-eyebrow">SELECTED IN 3D · CLICK CAR TO INSPECT ANY PART</div>
+          <div class="st-inspect-title" id="st-inspect-title">—</div>
+        </div>
+        <button type="button" class="st-btn-icon" id="btn-inspect-clear" title="Deselect">✕</button>
+      </div>
+      <div class="st-inspect-controls" id="st-inspect-controls"></div>
+    </div>
+
+    <div class="st-panel" id="st-panel"></div>
+  </aside>
+
+  <!-- Vehicle Browser Dialog -->
+  <dialog class="st-modal" id="dlg-cars" aria-labelledby="dlg-cars-h">
+    <div class="st-modal-head">
+      <h2 id="dlg-cars-h">Choose Any GTA VI Vehicle</h2>
+      <div class="st-modal-tools">
+        <input type="search" id="inp-car-search" placeholder="Search name, model, make (Buffalo, Comet, Banshee, Police)…" autocomplete="off">
+        <select id="sel-car-filter">
+          <option value="all">All 3D Vehicles</option>
+          <option value="mods">Customizable (Mod Slots)</option>
+          <option value="emergency">Police &amp; Emergency</option>
+          <option value="stock">No Mod Slots / Utility</option>
+        </select>
+        <button type="button" class="st-act-btn" id="btn-close-cars">Close</button>
+      </div>
+    </div>
+    <div class="st-modal-grid" id="car-picker-grid"></div>
+  </dialog>
+
+  <!-- Save Garage Bridge Dialog -->
+  <dialog class="st-modal st-modal-sm" id="dlg-save" aria-labelledby="dlg-save-h">
+    <div class="st-modal-head">
+      <h2 id="dlg-save-h">Send Build to Save Garage</h2>
+      <button type="button" class="st-act-btn" id="btn-close-save">Close</button>
+    </div>
+    <div class="st-modal-body" id="save-bridge-body"></div>
+  </dialog>
+
+  <div class="st-toast" id="st-toast" role="status" aria-live="polite"></div>
+</body>
+</html>

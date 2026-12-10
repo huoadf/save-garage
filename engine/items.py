@@ -139,6 +139,73 @@ PHONE_KINDS = ('phone_case', 'phone_tint', 'phone_wallpaper', 'phone_ringtone')
 # the order entries are worked through: a gun before its kits, a base kit before the parts that go under it
 ORDER = {'weapon': 0, 'weapon_kit': 1, 'attachment': 2, 'camo': 2, 'finish': 2}
 
+_ROLE_NORM = {'magazine': 'mag'}
+
+
+def _raw_role(n):
+    if not n or not n.startswith('weaponmod_'):
+        return None
+    parts = n.split('_')
+    if len(parts) < 4:
+        return None
+    role = _ROLE_NORM.get(parts[3], parts[3])
+    if role == 'sight' and len(parts) >= 5:
+        return 'sight_iron' if parts[4] == 'regular' else 'sight_optic'
+    return role
+
+
+def _build_slot_maps():
+    slot_role, gun_role_slot = {}, {}
+    for e in itemcatalog.ITEMS:
+        if e['k'] != 'attachment':
+            continue
+        r = _raw_role(e.get('n'))
+        if r:
+            slot_role[int(e['s'], 16)] = r
+            for sl in (e.get('gs') or {}).values():
+                slot_role[int(sl, 16)] = r
+    for w, g in GUNS.items():
+        for p, sl in g.get('p', ()):
+            e = ITEMS.get(int(p, 16)) or {}
+            r = _raw_role(e.get('n')) or slot_role.get(int(sl, 16))
+            if r:
+                sh = int(sl, 16)
+                gun_role_slot.setdefault(w, {})[r] = sh
+                if r.startswith('sight_'):
+                    gun_role_slot[w].setdefault('sight', sh)
+    for e in itemcatalog.ITEMS:
+        if e['k'] != 'attachment':
+            continue
+        r = _raw_role(e.get('n')) or slot_role.get(int(e['s'], 16))
+        if not r:
+            continue
+        for gh in e.get('g') or ():
+            w = int(gh, 16)
+            sh = int((e.get('gs') or {}).get(gh) or e['s'], 16)
+            gun_role_slot.setdefault(w, {}).setdefault(r, sh)
+            if r.startswith('sight_'):
+                gun_role_slot[w].setdefault('sight', sh)
+    return slot_role, gun_role_slot
+
+
+_SLOT_ROLE, _GUN_ROLE_SLOT = _build_slot_maps()
+
+
+def _resolve_forced_slot(c, w):
+    """Map a cross-gun attachment's semantic slot role onto target gun w's own slot hash when known."""
+    default = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
+    if c.get('k') != 'attachment':
+        return default
+    role = _raw_role(c.get('n')) or _SLOT_ROLE.get(_h(c['s']))
+    if not role:
+        return default
+    slots = _GUN_ROLE_SLOT.get(w) or {}
+    if role in slots:
+        return slots[role]
+    if role.startswith('sight_'):
+        return slots.get('sight') or slots.get('sight_optic') or slots.get('sight_iron') or default
+    return default
+
 
 def _h(x):
     return int(x, 16) if isinstance(x, str) else x
@@ -306,10 +373,12 @@ class _State:
         for k in WARDROBE_COLUMNS:
             guns._column(wl[k], k == F)                          # the columns' types, as guns._view checks the others
         self.eq = {}                                             # GUID -> EquippedFlags
+        self.orig_eq = {}
         for L in LISTS:
             cols = inv[L]
             for g, e in zip(_column(cols[G]), _column(cols[F])):
                 self.eq[g] = e
+                self.orig_eq[g] = e
         rows = self.view['rows']
         self.kids = defaultdict(list)
         for r in rows:
@@ -340,11 +409,21 @@ class _State:
                 if base is not None:
                     break
             r, ks, base = best
+            all_ks = [k for xr in ([r] + [x for x in rs if x is not r]) for k in self.kids[xr['guid']] if k['list'] == 1]
+            kit_rows, kit_parts, kit_fitted, kit_parents = {}, {}, {}, {}
+            for k in all_ks:
+                ki = k['item']
+                if ki not in kit_rows:
+                    kit_rows[ki] = ('old', k['guid'])
+                    kit_parents[ki] = ('old', k['parent_guid'])
+                    kit_parts[ki] = {c['item'] for c in self.kids[k['guid']]}
+                    kit_fitted[ki] = {c['slot'] for c in self.kids[k['guid']] if self.eq.get(c['guid']) is True}
             self.guns[w] = {
-                'row': ('old', r['guid']), 'kits': {k['item'] for k in ks},
-                'kit_rows': {k['item']: ('old', k['guid']) for k in ks},
-                'kit_parts': {k['item']: {c['item'] for c in self.kids[k['guid']]} for k in ks},
-                'kit_fitted': {k['item']: {c['slot'] for c in self.kids[k['guid']] if self.eq.get(c['guid']) is True} for k in ks},
+                'row': ('old', r['guid']), 'kits': set(kit_rows),
+                'kit_rows': kit_rows,
+                'kit_parents': kit_parents,
+                'kit_parts': kit_parts,
+                'kit_fitted': kit_fitted,
                 'base': ('old', base['guid']) if base else None,
                 'parts': {c['item'] for c in self.kids[base['guid']]} if base else set(),
                 'fitted': {c['slot'] for c in self.kids[base['guid']] if self.eq.get(c['guid']) is True} if base else set(),
@@ -365,20 +444,25 @@ def _what(item, gun=None):
     return out
 
 
-def _choice_full(choice):
-    """[(who, item, gun or None, kit or None, force)] from {'add': [{'owner', 'item', 'gun', 'kit'?, 'force'?}]}."""
+def _choice_ex(choice):
+    """[(who, item, gun or None, kit or None, force, fit, equip, slot)] from {'add': [{'owner', 'item', 'gun', 'kit'?, 'force'?, 'fit'?, 'equip'?, 'slot'?}]}."""
     if not isinstance(choice, dict) or set(choice) - {'add'} or not isinstance(choice.get('add', []), list):
         raise fl.FeatureError('bad_request')
-    out, seen = [], set()
+    out, seen = [], {}
+    allowed_keys = {'owner', 'item', 'gun', 'kit', 'force', 'fit', 'equip', 'slot'}
     for e in choice.get('add') or []:
-        if not isinstance(e, dict) or set(e) - {'owner', 'item', 'gun', 'kit', 'force'} or e.get('owner') not in NTH:
+        if not isinstance(e, dict) or set(e) - allowed_keys or e.get('owner') not in NTH:
             raise fl.FeatureError('bad_request')
         who, item = e['owner'], _hex(e.get('item'))
         gun = _hex(e['gun']) if e.get('gun') is not None else None
         kit = _hex(e['kit']) if e.get('kit') is not None else None
+        slot_ovr = _hex(e['slot']) if e.get('slot') is not None else None
+        for bk in ('force', 'fit', 'equip'):
+            if bk in e and not isinstance(e[bk], bool):
+                raise fl.FeatureError('bad_request')
         force = bool(e.get('force', False))
-        if 'force' in e and not isinstance(e['force'], bool):
-            raise fl.FeatureError('bad_request')
+        fit = bool(e.get('fit', False))
+        equip = bool(e.get('equip', False))
         c = ITEMS.get(item)
         if c is None:
             raise fl.FeatureError('not_offered', 'Item %s is not in the catalogue' % _what(item))
@@ -391,14 +475,25 @@ def _choice_full(choice):
                 raise fl.FeatureError('bad_request')
             if '%08x' % gun not in c['g'] and not (force and c['k'] in PART_KINDS):
                 raise fl.FeatureError('not_offered', "Item %s doesn't fit that gun" % _what(item, gun))
-            if kit is not None and (c['k'] not in PART_KINDS or ITEMS.get(kit, {}).get('k') != 'weapon_kit'):
+            if kit is not None and (c['k'] not in PART_KINDS or (kit in ITEMS and ITEMS[kit]['k'] != 'weapon_kit')):
                 raise fl.FeatureError('bad_request')
-        elif gun is not None or kit is not None:
+            if slot_ovr is not None and c['k'] not in PART_KINDS:
+                raise fl.FeatureError('bad_request')
+        elif gun is not None or kit is not None or slot_ovr is not None:
             raise fl.FeatureError('bad_request')
-        if (who, item, gun, kit) not in seen:
-            seen.add((who, item, gun, kit))
-            out.append((who, item, gun, kit, force))
+        k = (who, item, gun, kit)
+        if k not in seen:
+            seen[k] = len(out)
+            out.append((who, item, gun, kit, force, fit, equip, slot_ovr))
+        else:
+            pw, pi, pg, pk, pf, pfit, peq, psl = out[seen[k]]
+            out[seen[k]] = (pw, pi, pg, pk, pf or force, pfit or fit, peq or equip, slot_ovr if slot_ovr is not None else psl)
     return out
+
+
+def _choice_full(choice):
+    """[(who, item, gun or None, kit or None, force)] from {'add': [{'owner', 'item', 'gun', 'kit'?, 'force'?}]}."""
+    return [(w, i, g, k, f) for w, i, g, k, f, _, _, _ in _choice_ex(choice)]
 
 
 def _choice(choice):
@@ -420,6 +515,43 @@ class _Plan:
         self.done = Counter()                                    # kind -> entries added
         self.skipped = Counter()                                 # why -> entries skipped
         self.left_out = []                                       # (part, gun): no standard kit to fit it on, not written
+        self.flag_edits = {}                                     # old main-list guid -> EquippedFlags bool
+
+    def set_old_eq(self, guid, val):
+        r = self.st.view['by_guid'].get(guid)
+        if r is None or r['list'] != 1:
+            raise fl.FeatureError('items_layout')
+        self.st.eq[guid] = val
+        if self.st.orig_eq.get(guid) is val:
+            self.flag_edits.pop(guid, None)
+        else:
+            self.flag_edits[guid] = val
+
+    def clear_slot_eq(self, parent, slot):
+        if parent[0] == 'old':
+            for ch in self.st.kids[parent[1]]:
+                if ch['list'] == 1 and ch['slot'] == slot and self.st.eq.get(ch['guid']) is True:
+                    self.set_old_eq(ch['guid'], False)
+        for nr in self.rows:
+            if nr['list'] == 1 and nr['parent'] == parent and nr['slot'] == slot and nr['eq'] is True:
+                nr['eq'] = False
+
+    def fit_existing_item(self, parent, item):
+        row_slot = None
+        if parent[0] == 'old':
+            for ch in self.st.kids[parent[1]]:
+                if ch['list'] == 1 and ch['item'] == item:
+                    row_slot = ch['slot']
+                    self.clear_slot_eq(parent, row_slot)
+                    self.set_old_eq(ch['guid'], True)
+                    return row_slot
+        for nr in self.rows:
+            if nr['list'] == 1 and nr['parent'] == parent and nr['item'] == item:
+                row_slot = nr['slot']
+                self.clear_slot_eq(parent, row_slot)
+                nr['eq'] = True
+                return row_slot
+        return None
 
     def add(self, li, item, slot, parent, qty=1, eq=False, extra=None):
         self.rows.append({'list': li, 'item': item, 'slot': slot, 'parent': parent, 'qty': qty, 'eq': eq, 'extra': extra or {}})
@@ -441,13 +573,14 @@ class _Plan:
         row = self.add(3, w, UNOWNED if thrown else OWNED, ('old', st.view['container']), extra={
             guns.DAMAGE: 0, guns.ATTACH: M32, guns.X73: 0, guns.LOCATIONS: inv_id if thrown else 0,
             guns.SOURCES: 0 if thrown else inv_id, guns.FAVOURITE: True, guns.X08: True, guns.X59: False})
-        info = {'row': row, 'kits': set(), 'kit_rows': {}, 'kit_parts': {}, 'kit_fitted': {},
+        info = {'row': row, 'kits': set(), 'kit_rows': {}, 'kit_parents': {}, 'kit_parts': {}, 'kit_fitted': {},
                 'base': None, 'parts': set(), 'fitted': set(), 'kitInUse': False}
         if g.get('kit'):
             kit = _h(g['kit'])
             info['base'] = self.add(1, kit, _h(g['ks']), row, eq=bool(g['keq']))
             info['kits'].add(kit)
             info['kit_rows'][kit] = info['base']
+            info['kit_parents'][kit] = row
             info['kit_parts'][kit] = set()
             info['kit_fitted'][kit] = set()
             info['kitInUse'] = bool(g['keq'])
@@ -466,18 +599,29 @@ class _Plan:
         self.compendium.append(w)
         return 'add'
 
-    def kit(self, k, w):
+    def kit(self, k, w, equip=False):
         c, info = ITEMS[k], self.gun(w)
         if info is None:
             raise fl.FeatureError('gun_not_owned')
-        if k in info['kits'] or (c.get('b') and info['base'] is not None):
-            return 'has'
         slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
+        if k in info['kits'] or (c.get('b') and info['base'] is not None):
+            if equip and not c.get('b'):
+                kref = (info.get('kit_rows') or {}).get(k)
+                kparent = (info.get('kit_parents') or {}).get(k, info['row'])
+                if kref is not None:
+                    self.clear_slot_eq(kparent, slot)
+                    if kref[0] == 'old':
+                        self.set_old_eq(kref[1], True)
+                    else:
+                        self.rows[kref[1]]['eq'] = True
+                    info['kitInUse'] = True
+            return 'has'
         if c.get('b'):                                           # the gun's base kit, with its factory parts
             eq = not info['kitInUse']
             info['base'] = self.add(1, k, slot, info['row'], eq=eq)
             info['kitInUse'] = info['kitInUse'] or eq
             info.setdefault('kit_rows', {})[k] = info['base']
+            info.setdefault('kit_parents', {})[k] = info['row']
             info.setdefault('kit_parts', {})[k] = set()
             info.setdefault('kit_fitted', {})[k] = set()
             for part, pslot in (GUNS.get(w) or {}).get('p', []):
@@ -487,44 +631,66 @@ class _Plan:
                 info['fitted'].add(sh)
                 info['kit_parts'][k].add(ph)
                 info['kit_fitted'][k].add(sh)
-        else:                                                    # an edition / standout / variant kit: owned, not in use
-            kref = self.add(1, k, slot, info['row'])
+        else:                                                    # an edition / standout / variant kit
+            eq = bool(equip)
+            if eq:
+                self.clear_slot_eq(info['row'], slot)
+            kref = self.add(1, k, slot, info['row'], eq=eq)
             info.setdefault('kit_rows', {})[k] = kref
+            info.setdefault('kit_parents', {})[k] = info['row']
             info.setdefault('kit_parts', {}).setdefault(k, set())
             info.setdefault('kit_fitted', {}).setdefault(k, set())
+            info['kitInUse'] = info['kitInUse'] or eq
             self.compendium.append(k)
         info['kits'].add(k)
         return 'add'
 
-    def part(self, x, w, kit=None):
+    def part(self, x, w, kit=None, fit=False, slot_override=None, force=False):
         c, info = ITEMS[x], self.gun(w)
         if info is None:
             raise fl.FeatureError('gun_not_owned')
-        slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
-        if kit is not None:
+        if slot_override is not None:
+            slot = slot_override
+        elif force and '%08x' % w not in c['g']:
+            slot = _resolve_forced_slot(c, w)
+        else:
+            slot = _h((c.get('gs') or {}).get('%08x' % w) or c['s'])
+        base_item = _h(GUNS[w]['kit']) if w in GUNS and GUNS[w].get('kit') else None
+        if kit is not None and kit != base_item:                 # CUSTOMISING A VARIANT: under a kit the gun holds
             parent = (info.get('kit_rows') or {}).get(kit)
             if parent is None:
-                self.left_out.append((x, w))
-                return 'no_base_kit'
+                raise fl.FeatureError('not_offered', "The gun doesn't hold the kit %s" % _what(kit, w))
             kparts = info.setdefault('kit_parts', {}).setdefault(kit, set())
             kfit = info.setdefault('kit_fitted', {}).setdefault(kit, set())
             if x in kparts:
+                if fit:
+                    sh = self.fit_existing_item(parent, x)
+                    if sh is not None:
+                        kfit.add(sh)
                 return 'has'
-            fit = slot not in kfit
-            self.add(1, x, slot, parent, eq=fit)
+            should_fit = fit or (slot not in kfit)
+            if should_fit:
+                self.clear_slot_eq(parent, slot)
+            self.add(1, x, slot, parent, eq=should_fit)
             kparts.add(x)
-            if fit:
+            if should_fit:
                 kfit.add(slot)
             return 'add'
         if info['base'] is None:                                 # 1.52.1: left out, not refused (see NO STANDARD KIT)
             self.left_out.append((x, w))
             return 'no_base_kit'
         if x in info['parts']:
+            if fit:
+                sh = self.fit_existing_item(info['base'], x)
+                if sh is not None:
+                    info['fitted'].add(sh)
             return 'has'
-        fit = slot not in info['fitted']                         # ONE FITTED PER SLOT: the first part in a slot with
-        self.add(1, x, slot, info['base'], eq=fit)               # nothing fitted is fitted, as the game fits a part you buy
+        should_fit = fit or (slot not in info['fitted'])         # ONE FITTED PER SLOT: fit=True replaces, else fits only empty slot
+        if should_fit:
+            self.clear_slot_eq(info['base'], slot)
+        self.add(1, x, slot, info['base'], eq=should_fit)
         info['parts'].add(x)
-        if fit:
+        if should_fit:
             info['fitted'].add(slot)
         return 'add'
 
@@ -539,14 +705,14 @@ class _Plan:
         self.new_items.add(x)
         return 'add'
 
-    def entry(self, item, gun, kit=None):
+    def entry(self, item, gun, kit=None, force=False, fit=False, equip=False, slot=None):
         k = ITEMS[item]['k']
         if k == 'weapon':
             return self.weapon(item)
         if k == 'weapon_kit':
-            return self.kit(item, gun)
+            return self.kit(item, gun, equip=equip)
         if k in PART_KINDS:
-            return self.part(item, gun, kit=kit)
+            return self.part(item, gun, kit=kit, fit=fit, slot_override=slot, force=force)
         return self.wear(item)
 
 
@@ -559,11 +725,15 @@ def _plans(t, entries, strict=True):
         e = entries[i]
         who, item, gun = e[0], e[1], e[2]
         kit = e[3] if len(e) >= 4 else None
+        force = e[4] if len(e) >= 5 else False
+        fit = e[5] if len(e) >= 6 else False
+        equip = e[6] if len(e) >= 7 else False
+        slot_ovr = e[7] if len(e) >= 8 else None
         if who not in plans:
             plans[who] = _Plan(who, _State(invs[NTH[who]], who))
         p = plans[who]
         try:
-            r = p.entry(item, gun, kit=kit)
+            r = p.entry(item, gun, kit=kit, force=force, fit=fit, equip=equip, slot=slot_ovr)
         except fl.FeatureError as err:
             if strict:
                 raise
@@ -580,7 +750,7 @@ def classify(b, choice):
     """What applying `choice` to save `b` would do with each entry ('add', 'has' or a refusal code), nothing written
     (copyedits.py keeps the entries another save can take)."""
     entries = _choice_full(choice)
-    return [(w, i, g) for w, i, g, _, _ in entries], _plans(fl.Save(b).text(SEC), entries, strict=False)[1]
+    return [(w, i, g, k) for w, i, g, k, _ in entries], _plans(fl.Save(b).text(SEC), entries, strict=False)[1]
 
 
 # ---------------------------------------------------------------- writing
@@ -695,8 +865,9 @@ def _edit(t, nth, inv, values, new_parents, new_items, history):
     return t
 
 
-def _verify(old_inv, new_inv, who, values, new_parents, new_items, history, plan):
-    """The new inventory is the old one plus exactly the planned rows, Items entries, ParentGuids and history entries."""
+def _verify(old_inv, new_inv, who, values, new_parents, new_items, history, plan, flag_edits=None):
+    """The new inventory is the old one plus exactly the planned rows, Items entries, ParentGuids, history entries, and flag edits."""
+    flag_edits = flag_edits or {}
     guns._view(new_inv, who)                                     # every rule the game keeps still holds
     if list(new_inv) != list(old_inv):
         raise fl.FeatureError('verify_failed')
@@ -712,7 +883,8 @@ def _verify(old_inv, new_inv, who, values, new_parents, new_items, history, plan
             ov, nv = _column(v), _column(n[k])
             if isinstance(v, dict) and v.get('$content') != n[k].get('$content'):
                 raise fl.FeatureError('verify_failed')
-            if nv[:len(ov)] != ov or nv[len(ov):] != list(want.get(k, [])):
+            exp_ov = [flag_edits.get(pos, ov[pos]) for pos in range(len(ov))] if (li == 1 and k == F and flag_edits) else ov
+            if nv[:len(ov)] != exp_ov or nv[len(ov):] != list(want.get(k, [])):
                 raise fl.FeatureError('verify_failed')
     for k, add in ((money.K_ITEMS, new_items), (money.K_PARENTS, new_parents)):
         ov, nv = _column(old_inv[k]), _column(new_inv[k])
@@ -722,27 +894,32 @@ def _verify(old_inv, new_inv, who, values, new_parents, new_items, history, plan
     nh = [int(x['$data'], 16) for x in new_inv[K_HISTORY]]
     if nh != sorted(set(oh) | set(history)) or len(nh) != len(oh) + len(history):
         raise fl.FeatureError('verify_failed')
-    # nothing equipped twice: each new equipped row is the only equipped row in its slot under its parent
+    # nothing equipped twice: each newly fitted or flag-flipped-true row is the only equipped row in its slot under its parent
     eq = Counter()
     pg = _column(new_inv[money.K_PARENTS])
     new_guids = set()
+    edited_true = set()
     for li, L in enumerate(LISTS, 1):
         cols = new_inv[L]
         gs, ps, ss, fs = (_column(cols[k]) for k in (G, P, S, F))
         new_guids |= set(gs[len(gs) - len(values.get(li, {}).get(G, [])):])
+        if li == 1 and flag_edits:
+            for pos, v in flag_edits.items():
+                if v is True and pos < len(gs):
+                    edited_true.add(gs[pos])
         for g, p, s, f in zip(gs, ps, ss, fs):
             if f is True:
                 eq[(pg[p], s & M32)] += 1
     for li, L in enumerate(LISTS, 1):
         cols = new_inv[L]
         for g, p, s, f in zip(*(_column(cols[k]) for k in (G, P, S, F))):
-            if g in new_guids and f is True and eq[(pg[p], s & M32)] != 1:
+            if (g in new_guids or g in edited_true) and f is True and eq[(pg[p], s & M32)] != 1:
                 raise fl.FeatureError('verify_failed')
 
 
 def apply(b, choice):
-    """choice: {'add': [{'owner': 'lucia' | 'jason', 'item': '<8 hex>', 'gun': '<8 hex>', 'kit'?: '<8 hex>', 'force'?: bool}]} -> (new bytes, log). What a character has already is skipped."""
-    entries = _choice_full(choice)
+    """choice: {'add': [{'owner': 'lucia' | 'jason', 'item': '<8 hex>', 'gun': '<8 hex>', 'kit'?: '<8 hex>', 'force'?: bool, 'fit'?: bool, 'equip'?: bool, 'slot'?: '<8 hex>'}]} -> (new bytes, log). What a character has already is skipped."""
+    entries = _choice_ex(choice)
     if not entries:
         return b, []
     s = fl.Save(b)
@@ -750,7 +927,7 @@ def apply(b, choice):
     top, invs = guns._inventories(t)
     plans, _ = _plans(t, entries)
     left_log = _left_out_log(plans)                              # parts with no standard kit to go under: noted, not written
-    plans = {w: p for w, p in plans.items() if p.rows}
+    plans = {w: p for w, p in plans.items() if p.rows or p.flag_edits}
     if not plans:
         return b, left_log
     high, used, low = _console(invs)
@@ -773,9 +950,17 @@ def apply(b, choice):
             raise item_limit(who, n_items, len(p.rows))
         laid[who] = _layout(p, invs[nth], next_guid)
     t2 = t
+    flag_maps = {}
     for who in sorted(plans, key=lambda w: -NTH[w]):            # Jason's inventory comes later in the text: it goes first
+        nth = NTH[who]
+        p = plans[who]
+        old_flags = _column(invs[nth][money.K_MAIN][F])
+        by_pos = {p.st.view['by_guid'][g]['pos']: v for g, v in p.flag_edits.items() if old_flags[p.st.view['by_guid'][g]['pos']] is not v}
+        flag_maps[who] = by_pos
+        for pos, v in sorted(by_pos.items()):
+            t2 = money._set(t2, guns._flag_span(t2, nth), pos, 'true' if old_flags[pos] else 'false', 'true' if v else 'false')
         values, new_parents, new_items, _ = laid[who]
-        t2 = _edit(t2, NTH[who], invs[NTH[who]], values, new_parents, new_items, plans[who].history)
+        t2 = _edit(t2, nth, invs[nth], values, new_parents, new_items, p.history)
     top2, invs2 = guns._inventories(t2)
     if len(invs2) != len(invs) or {k: v for k, v in top2.items() if k != K_INVS} != {k: v for k, v in top.items() if k != K_INVS}:
         raise fl.FeatureError('verify_failed')
@@ -788,7 +973,7 @@ def apply(b, choice):
             continue
         values, new_parents, new_items, _ = laid[who]
         p = plans[who]
-        _verify(a, z, who, values, new_parents, new_items, p.history, p)
+        _verify(a, z, who, values, new_parents, new_items, p.history, p, flag_maps.get(who))
         n_old = len(_column(a[money.K_ITEMS]))
         log.append({'what': 'items', 'label': 'Items added (%s)' % NAME[who], 'from': '', 'to': sum(p.done.values()),
                     'character': who, 'added': dict(p.done), 'skipped': dict(p.skipped), 'rows': len(p.rows),
@@ -1681,7 +1866,10 @@ def read(b):
         for w, info in st.guns.items():
             c['guns']['%08x' % w] = {'base': info['base'] is not None, 'kitInUse': info['kitInUse'],
                                      'kits': sorted('%08x' % k for k in info['kits'] if k in ITEMS),
-                                     'parts': sorted('%08x' % x for x in info['parts'] if x in ITEMS)}
+                                     'parts': sorted('%08x' % x for x in info['parts'] if x in ITEMS),
+                                     # what each kit holds, to offer a variant the parts it lacks
+                                     'kitParts': {'%08x' % k: sorted('%08x' % x for x in v if x in ITEMS) for k, v in info['kit_parts'].items()},
+                                     'kitsInUse': sorted('%08x' % k for k in info['kits'] if st.eq.get(info['kit_rows'][k][1]) is True)}
         c['ammoOnly'] = sorted('%08x' % w for w, g in GUNS.items() if g.get('u') and g.get('ammo') and _h(g['ammo'][0]) in st.ammo
                                and w not in st.guns)
         c['containers'] = {'wardrobe': st.wardrobe is not None, 'phone': st.phone is not None}

@@ -2298,6 +2298,12 @@ def slot_items(slot):
         except Exception as e:
             out['mandy'] = None
             out['errors']['mandy'] = repr(e)[:200]
+        try:                                    # saved look presets supplied by the user (characterlooks.py)
+            import characterlooks
+            out['characterLooks'] = characterlooks.read(b)
+        except Exception as e:
+            out['characterLooks'] = None
+            out['errors']['characterLooks'] = repr(e)[:200]
         try:                                    # the nail salon: Lucia's manicure and pedicure now, and the sets she owns (nails.py)
             import nails
             out['nails'] = nails.read(b)
@@ -3421,6 +3427,10 @@ def patch_edits(body):
         if not isinstance(body['mandy'], dict):
             raise ValueError('mandy must be an object')
         edits['mandy'] = body['mandy']
+    if body.get('characterLooks'):
+        if not isinstance(body['characterLooks'], dict):
+            raise ValueError('characterLooks must be an object')
+        edits['characterLooks'] = body['characterLooks']
     if body.get('garage'):                      # the Garage section's cars and properties (garage.py)
         if not isinstance(body['garage'], dict):
             raise ValueError('garage must be an object')

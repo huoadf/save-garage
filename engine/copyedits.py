@@ -196,8 +196,14 @@ def _items(dst, choice, skipped):
     except money.SaveError as e:
         skipped.append({'part': 'items', 'label': 'Items', 'why': str(e) or 'refused'})
         return {}
-    keep = [{'owner': w, 'item': '%08x' % i, **({'gun': '%08x' % g} if g is not None else {})}
-            for (w, i, g), r in zip(entries, res) if r == 'add']
+    meta = {(w, i, g, k): (f, fit, eq, sl) for w, i, g, k, f, fit, eq, sl in items._choice_ex(choice)}
+    keep = [{'owner': w, 'item': '%08x' % i, **({'gun': '%08x' % g} if g is not None else {}),
+             **({'kit': '%08x' % k} if k is not None else {}),
+             **({'force': True} if meta.get((w, i, g, k), (False,))[0] else {}),
+             **({'fit': True} if meta.get((w, i, g, k), (False, False))[1] else {}),
+             **({'equip': True} if meta.get((w, i, g, k), (False, False, False))[2] else {}),
+             **({'slot': '%08x' % meta[(w, i, g, k)][3]} if meta.get((w, i, g, k), (False, False, False, None))[3] is not None else {})}
+            for (w, i, g, k), r in zip(entries, res) if r == 'add' or (r == 'has' and (meta.get((w, i, g, k), (False, False))[1] or meta.get((w, i, g, k), (False, False, False))[2]))]
     for why, n in sorted(Counter(r for r in res if r not in ('add', 'has')).items()):
         skipped.append({'part': 'items', 'label': 'Items', 'why': why, 'count': n})
     return {'add': keep} if keep else {}

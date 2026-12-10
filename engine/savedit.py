@@ -500,6 +500,14 @@ def apply(b, edits):
         import tattoos                               # the kit in the look records together, after the hair
         b, tlog = _step('tattoos', tattoos.apply, b, edits['tattoos'])
         log += tlog
+    if edits.get('mandy'):                           # Lucia <-> Mandy character look swap (mandy.py, experimental)
+        import mandy
+        b, mlog = _step('mandy', mandy.apply, b, edits['mandy'])
+        log += mlog
+    if edits.get('characterLooks'):
+        import characterlooks
+        b, clog = _step('characterLooks', characterlooks.apply, b, edits['characterLooks'])
+        log += clog
     comp = edits.get('completion') or {}
     if comp:
         import compendium, discovery, challenges, gyms, activities, checklist, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, tasks, gangs, sidemissions, hideoutwatches, heistprep

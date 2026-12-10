@@ -1509,6 +1509,11 @@ button.w3e-wpic { cursor: pointer; }
 .gg-gun { display: grid; gap: var(--sg-space-2); }
 .gg-gun + .gg-gun { margin-top: var(--sg-space-3); padding-top: var(--sg-space-3); border-top: 1px solid var(--sg-line-1); }
 .gg-act .note { margin: 0; font-size: var(--sg-text-small); color: var(--sg-text-2); }
+.gg-add { margin: .4rem 0 0 var(--sg-space-4); }
+.gg-add > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; gap: .5rem; }
+.gg-add > summary .n { color: var(--sg-text-2); font-variant-numeric: tabular-nums; }
+.gg-add .gg-parts { margin-left: 0; }
+.gg-part.is-on > .gg-nm { font-weight: 600; }
 .is-out > .gg-nm, .is-out > .gg-row > .gg-nm { text-decoration: line-through; color: var(--sg-text-2); }
 @media (max-width: 40rem) { .gg-row, .gg-part { grid-template-columns: minmax(0, 1fr) auto; } .gg-tags { grid-column: 1 / -1; justify-content: flex-start; grid-row: 2; } }
 .wd-legend { margin: var(--sg-space-5) 0 0; display: grid; gap: .45rem; font-size: var(--sg-text-small); color: var(--sg-text-2); }
@@ -2117,6 +2122,17 @@ button.w3e-wpic { cursor: pointer; }
 .ga-card-pic { display: grid; place-items: center; width: 100%; height: 100%; color: var(--sg-text-3); }
 .ga-card-pic.is-fallback { background: radial-gradient(70% 70% at 50% 50%, rgb(255 255 255 / .05), transparent 76%), var(--sg-surface-sunken); }
 .ga-card-pic img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform var(--sg-dur-base) var(--sg-ease-out); }
+.ga-card-media .ga-card-pic[hidden] { display: none; }
+.ga-card-model { position: relative; border: 0; padding: 0; background: var(--sg-surface-sunken); cursor: pointer; }
+.ga-card-model > span, .ga-card-model-status {
+  position: absolute; left: .5rem; bottom: .5rem; padding: .2rem .45rem;
+  border-radius: .3rem; background: #09081be8; color: #fff; font-size: .75rem;
+}
+.so-grid .ga-card-pic.is-fallback { align-content: center; gap: .4rem; }
+.ga-card-live, .ga-card-canvas { position: absolute; inset: 0; }
+.ga-card-live > button { position: absolute; top: .4rem; left: .4rem; }
+.ga-card-model-status { pointer-events: none; }
+.so-grid .ga-card-pic > .ga-gtabase-image { position: absolute; inset: 0; }
 .ga-card-pic .icon { width: 2.1rem; height: 2.1rem; opacity: .55; }
 @media (hover: hover) and (pointer: fine) { .ga-card:hover .ga-card-pic img { transform: scale(1.045); } }
 .ga-card-badges { position: absolute; top: .45rem; inset-inline-end: .45rem; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; pointer-events: none; }

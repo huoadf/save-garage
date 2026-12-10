@@ -42,13 +42,18 @@ WHAT IT CHANGES (inventory section d3f59a5e, Lucia's inventory 0 and Jason's inv
   EquippedFlags turned on or off are the only values changed. The result is checked value by value against the old
   inventory with exactly those changes (items._drop_verify), and the rest of the save is checked unchanged.
 
+CUSTOMISING A VARIANT (unreleased): a part, camo or finish under a variant or found kit (a standout, reward or edition kit)
+  can be removed like one under the standard kit (it used to be 'with_kit': only its kit could go), and items.py adds
+  parts under such a kit ({'add': [{'owner', 'item', 'gun', 'kit'}]}). A kit keeps at least one part ('last_part'); the
+  slot keeps one row fitted (ONE FITTED PER SLOT in _plan). The kit itself still stays when it was found in the game.
+
 NEVER REMOVED (read() marks each with the reason; a pick of one is refused, not_offered, and nothing is written)
   * the gun itself, and its standard kit ('standard_kit'): a part, camo or finish needs it to go under;
   * the standard kit's factory parts ('factory'): Reset puts them back in use;
   * a kit the game recorded as found ('award'): taking the row out would leave the award, so the game wouldn't give it
     again;
   * the kit in use on a gun with no standard kit ('no_standard_kit'), and a gun's last kit ('last_kit');
-  * a part under a kit other than the standard kit ('with_kit'): it goes with its kit.
+  * the last part under a kit other than the standard kit ('last_part'); its other parts can go (unreleased).
   Reset isn't offered for a gun the catalogue has no standard kit for, or whose standard kit the save doesn't hold
   ('no_standard_kit'); it is 'done' when it would change nothing.
 
@@ -179,10 +184,14 @@ class _Gun:
         return None
 
     def why_not_part(self, k, c):
-        if k is not self.std:
-            return 'with_kit'
-        if c['guid'] in self.factory_rows():
-            return 'factory'
+        if k is self.std:
+            if c['guid'] in self.factory_rows():
+                return 'factory'
+            return None
+        # CUSTOMISING A VARIANT (unreleased): a part under a variant or found kit comes out like one under the standard kit,
+        # but a kit keeps at least one part, as every kit in the game-written saves does
+        if len(self.kids(k['guid'])) <= 1:
+            return 'last_part'
         return None
 
 
@@ -238,6 +247,10 @@ def _plan(gun, removes, reset, uses=()):
                     take(c)
     flags = {}
     kept_kits = [k for k in gun.kits if k['guid'] not in drop]
+    for k in kept_kits:                                  # a kit that held parts keeps one (CUSTOMISING A VARIANT, unreleased)
+        kids = gun.kids(k['guid'])
+        if k is not gun.std and kids and all(c['guid'] in drop for c in kids):
+            raise fl.FeatureError('not_offered', "%s on %s would be left with no part" % (items._what(k['item']), label))
     if reset or in_use_gone:                             # the standard kit in use, every other kit not
         if gun.std is not None:
             for k in kept_kits:

@@ -199,7 +199,7 @@ class ThePage(unittest.TestCase):
         self.assertIn('const mmSwaps = Object.entries(g.mm || {}).map(', app)
         self.assertIn('...(mmSwaps.length ? {mmSwaps} : {})', app)
         # Merge Cars is its own Garage sub tab, separate from the Mod shop (studio)
-        self.assertIn("['merge', 'Merge Cars', 'sparkles'", app)
+        self.assertIn("['merge', 'Car Editor Studio', 'sparkles'", app)
         self.assertIn("sub === 'merge' ? mmEditor(s, plan)", app)
         # the 3D side: click a part and fit a foreign part
         self.assertIn('mmPick(x, y)', viewer)

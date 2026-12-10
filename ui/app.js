@@ -3341,6 +3341,7 @@
                            ...(bbCount(d.barber) ? {barber: bbEdit(d.barber)} : {}),
                            ...(nlCount(d.nails) ? {nails: nlEdit(d.nails)} : {}),
                            ...(d.mandy?.action ? {mandy: {action: d.mandy.action}} : {}),
+                           ...(d.characterLooks?.action ? {characterLooks: {...d.characterLooks}} : {}),
                            ...(gaCount(d.garage) ? {garage: gaEdit(d.garage)} : {}),
                            ...(consCount(d.consumables) ? {consumables: JSON.parse(JSON.stringify(d.consumables))} : {}),
                            ...(consCount(d.missingAmmo) ? {missingAmmo: JSON.parse(JSON.stringify(d.missingAmmo))} : {}),
@@ -3407,7 +3408,7 @@
     + (Array.isArray(g?.standout) ? g.standout.length : 0);
   const editCount = (d, file) => Object.keys(d.money).length + Object.keys(d.ammo).length + Object.keys(d.stats).length + worldCount(d.world)
                          + Object.keys(d.raw || {}).length + compCount(d.completion, file) + gunCount(d.guns) + wdCount(d.items) + rmCount(d.removeItems) + rcCount(d.removeClothes) + ggCount(d.gunGear) + (d.fixVariants ? 1 : 0) + gaCount(d.garage)
-                         + shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + nlCount(d.nails) + fiCount(d.fixInventory) + (d.mandy?.action ? 1 : 0)
+                         + shCount(d.storyHair) + ttCount(d.tattoos) + bbCount(d.barber) + nlCount(d.nails) + fiCount(d.fixInventory) + (d.mandy?.action ? 1 : 0) + (d.characterLooks?.action ? 1 : 0)
                          + consCount(d.consumables) + consCount(d.missingAmmo) + ofCount(d.outfits) + eqCount(d.equip) + oeCount(d.outfitEditor);
   const stable = v => v && typeof v === 'object' && !Array.isArray(v) ? `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',')}}` : JSON.stringify(v);
   const worldKey = w => stable(w || {});
@@ -3428,7 +3429,7 @@
   const norm = e => JSON.stringify(['money', 'ammo', 'stats'].map(k => (e?.[k] || []).map(c => [c.inv, c.idx, c.group, c.row, c.newValue]).sort())) + worldKey(e?.world)
     + JSON.stringify((e?.raw || []).map(c => [rawKey(c.section, c.path), c.newValue]).sort()) + worldKey(e?.completion) + gunsKey(e?.guns) + '|' + itemsKey(e?.items) + '|' + rmKey(e?.removeItems) + '|' + rcKey(e?.removeClothing) + '|' + ggKey(e?.gunGear) + '|' + gaSig(e?.garage)
     + '|' + stable(shEdit(e?.storyHair)) + '|' + ttKey(e) + '|' + stable(bbEdit(e?.barber)) + '|' + stable(nlEdit(e?.nails))
-    + '|' + gunsKey(e?.consumables) + '|' + gunsKey(e?.missingAmmo) + '|' + ofKey(e?.outfits) + '|' + stable(eqEdit(e?.equip)) + '|' + stable(oeEdit(e?.outfitEditor)) + '|' + (e?.mandy?.action || '') + '|' + (e?.fixVariants === true ? 'v' : '') + '|' + [...(e?.fixInventory?.characters || [])].sort().join(',');          // consumables' and missing ammo's picks have the guns' shape {who: [ids]}; outfits add {who: {add, clear}}
+    + '|' + gunsKey(e?.consumables) + '|' + gunsKey(e?.missingAmmo) + '|' + ofKey(e?.outfits) + '|' + stable(eqEdit(e?.equip)) + '|' + stable(oeEdit(e?.outfitEditor)) + '|' + (e?.mandy?.action || '') + '|' + stable(e?.characterLooks || {}) + '|' + (e?.fixVariants === true ? 'v' : '') + '|' + [...(e?.fixInventory?.characters || [])].sort().join(',');          // consumables' and missing ammo's picks have the guns' shape {who: [ids]}; outfits add {who: {add, clear}}
   const dirty = s => norm(draftList(draftOf(s.file))) !== norm(s.applied);
 
   // ---- unsaved edits kept across a restart (1.53.0, sv3; engine/drafts.py). Each save's draft goes to Save Garage's
@@ -6333,7 +6334,7 @@
     if (inv && inv.state === 'repairable') avail++;
     if ((d.fixInventory || []).includes(who)) staged++;
     if (shCount(d.storyHair)) staged += shCount(d.storyHair);
-    if (d.mandy?.action) staged++;
+    if (d.mandy?.action || d.characterLooks?.action) staged++;
     staged += (d.equip?.[who]?.equip?.length || 0) + (d.equip?.[who]?.unequip?.length || 0);
     return {avail, staged};
   }
@@ -6448,7 +6449,8 @@
     const fixes = [wdRemoveShops(s, who), wdRemoveClothes(s, who), wdFixVariants(s), wdFixInventory(s, who)].filter(Boolean).join('');
     return wd3Intro('wrench', 'Change hairstyles, put on an item by its code, and fix the shops and the wardrobe.', '', `<button type="button" class="link" data-act="wd-tattoos">Tattoos are under Clothing &amp; style</button>`) + `<div class="wd-tools-grid">
       <section class="group wd-tool-sec">${shBlock(s, true)}</section>
-      <section class="group wd-tool-sec">${mandyBlock(s)}</section>
+      ${S.items[s.file]?.characterLooks?.activePreset ? '' : `<section class="group wd-tool-sec">${mandyBlock(s)}</section>`}
+      <section class="group wd-tool-sec">${characterLooksBlock(s)}</section>
       <section class="group wd-tool-sec">${eqMain(s, who)}</section>
       ${fixes ? `<div class="wd-fixes-wrap">${fixes}</div>` : ''}</div>`;
   }
@@ -6750,6 +6752,24 @@
   // so this only shows for a save that has such variants. It covers both characters: the state is one per variant.
   // The same edit raises garments a character owns that are listed at state 0, which the wardrobe doesn't show (PR #100,
   // Flailes; the game writes 0 -> 15 when it hands one out), so it also shows for a save with only those.
+  function characterLooksBlock(s) {
+    const L = S.items[s.file]?.characterLooks, d = draftOf(s.file), edit = d.characterLooks || {};
+    if (!L || L.problem) return `<div class="section-head"><h3>Character looks</h3>${riskTag('experimental')}<p class="note">Could not read the saved character looks in this save.</p></div>`;
+    const active = L.activeLabel || 'Lucia’s current look';
+    const buttons = (L.presets || []).map(p => {
+      const selected = edit.action === 'apply' && edit.preset === p.key;
+      const current = L.activePreset === p.key;
+      return `<button type="button" class="btn${selected ? ' quiet' : current ? ' quiet' : ' primary'}" data-act="wd-character-look" data-preset="${esc(p.key)}" aria-pressed="${selected || current}" ${current ? 'disabled' : ''}>${ic(selected ? 'restore' : 'sparkles')}${current ? `Playing as ${esc(p.label)}` : selected ? `Cancel ${esc(p.label)}` : `Play as ${esc(p.label)}`}</button>`;
+    }).join('');
+    const reverting = edit.action === 'revert';
+    return `<div class="section-head"><h3>Character looks</h3>${riskTag('experimental')}
+      <p>Apply the appearance records captured from the supplied saves to Lucia. This changes her saved look, not the underlying 3D character model.</p></div>
+      <p class="note">Current look: <strong>${esc(active)}</strong>${L.hasBackup ? ' · Original look backed up' : ''}.</p>
+      <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.5rem">${buttons}
+        <button type="button" class="btn${reverting ? ' primary' : ' quiet'}" data-act="wd-character-look-revert" aria-pressed="${reverting}" ${!L.activePreset || !L.hasBackup ? 'disabled' : ''}>${ic(reverting ? 'restore' : 'refresh')}${reverting ? 'Cancel Revert' : 'Revert saved look'}</button>
+      </div>
+      <p class="note" style="margin-top:.45rem">The save’s original look is backed up before a preset is applied, so you can revert after saving.</p>`;
+  }
   function mandyBlock(s) {
     const M = S.items[s.file]?.mandy, d = draftOf(s.file);
     if (!M || M.problem) return `<div class="section-head"><h3>Lucia → Mandy</h3>${riskTag('experimental')}<p class="note">Could not read Lucia’s appearance records in this save.</p></div>`;
@@ -10209,7 +10229,7 @@
     $(`[data-vsh="${k}"]`)?.focus({preventScroll: true});
   }
 
-  // ---- Trunk Editor (garage.py trunks): resize trunks (0/2/4/6/10 slots), edit stash bags & commodity qty, or test raw items
+  // ---- Trunk Editor (garage.py trunks): resize trunks (0/2/4/6/10/16 slots), edit stash bags & commodity qty, or test raw items
   function gaTrunkState(file, v) {
     const g = gaDraft(file), staged = g.trunks?.[v.guid];
     const base = v.trunk || {size: 0, slots: [], value: 0};
@@ -10239,7 +10259,7 @@
   }
   function gaTrunks(s) {
     if (!S.models3d) m3dLoad();
-    const G = S.garage[s.file], X = gaIndex(G), cat = G.trunkCatalog || {sizes: [0, 2, 4, 6, 10], bags: [], commodities: [], presets: []};
+    const G = S.garage[s.file], X = gaIndex(G), cat = G.trunkCatalog || {sizes: [0, 2, 4, 6, 10, 16], bags: [], commodities: [], presets: []};
     const bagById = new Map((cat.bags || []).map(b => [b.id, b]));
     const commById = new Map((cat.commodities || []).map(c => [c.id, c]));
     const itemById = new Map((cat.items || []).map(x => [x.id, x]));
@@ -10274,8 +10294,8 @@
     const st = gaTrunkState(s.file, sel), val = gaTrunkVal(G, st.slots), qtyMax = cat.qtyMax || 99;
     const byIdx = new Map(st.slots.map(sl => [sl.slotIndex, sl]));
     const commOpts = (cat.commodities || []).map(c => `<option value="${esc(c.id)}">${esc(c.label)}${c.unitValue ? ` ($${nf.format(c.unitValue)})` : ''}</option>`).join('');
-    const sizePills = (cat.sizes || [0, 2, 4, 6, 10]).map(n =>
-      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : `${n}`}</button>`
+    const sizePills = (cat.sizes || [0, 2, 4, 6, 10, 16]).map(n =>
+      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : n === 16 ? '16 ★' : `${n}`}</button>`
     ).join('');
     const quickPresets = [
       ['marked_t5_99', 'Marked Bills T5 ×99', '$356.4k'],
@@ -10391,7 +10411,7 @@
           ${st.dirty ? `<button type="button" class="btn small quiet" data-act="ga-tr-reset" data-guid="${esc(sel.guid)}">Reset vehicle</button>` : ''}
         </div>
         ${st.size > 0 ? `<div class="gtr-grid">${slotCards.join('')}</div>`
-          : `<div class="gtr-empty-box"><p style="margin:0 0 .35rem"><strong>No trunk storage on this vehicle.</strong></p><p class="note" style="margin:0">Pick <b>2</b>, <b>4</b>, <b>6</b>, or <b>10 ★</b> above to test adding a trunk row to this vehicle.</p></div>`}
+          : `<div class="gtr-empty-box"><p style="margin:0 0 .35rem"><strong>No trunk storage on this vehicle.</strong></p><p class="note" style="margin:0">Pick <b>2</b>, <b>4</b>, <b>6</b>, <b>10 ★</b>, or <b>16 ★</b> above to test adding a trunk row to this vehicle.</p></div>`}
       </section>
     </div>`;
   }
@@ -10804,7 +10824,7 @@
     mine: ['Change the cars you have, or fill an empty spot with a new one.', ['Pick a garage', 'Pick a car, or a free spot', 'Change it', GA3_SAVE]],
     studio: ['Try new parts and a livery on a car in 3D.', ['Pick a car', 'Pick a part for each place on the car', GA3_SAVE]],
     merge: ['My Mods: put parts from any GTA VI vehicle on your car, in 3D.', ['Pick a car', 'Pick parts in the Workbench', GA3_SAVE]],
-    trunks: ['Edit vehicle trunk capacity (2/4/6/10 slots), stash bags, commodity quantities, or test raw items in any trunk.', ['Pick a vehicle', 'Resize trunk or edit slots & quantities', GA3_SAVE]],
+    trunks: ['Edit vehicle trunk capacity (2/4/6/10/16 slots), stash bags, commodity quantities, or test raw items in any trunk.', ['Pick a vehicle', 'Resize trunk or edit slots & quantities', GA3_SAVE]],
     add: ['Put a new car in one of your free spots.', ['Find a car', 'Select Add', 'Check its spot under Cars to add', GA3_SAVE]],
     police: ['Add police cars, fire trucks and ambulances.', ['Pick a look', 'Select Add', GA3_SAVE]],
     special: ['Add edition cars, standout looks and special vehicles.', ['Pick a car', 'Select Add', GA3_SAVE]],
@@ -19484,7 +19504,7 @@
   // save_bad_request with the part of the edit the engine refused and what in it (savedit.named, 1.51.0): the part as the
   // page names it, so a report says where to look. The field is the engine's own words, left in English.
   const BAD_PART = {garage: 'Garage', guns: 'Weapons', items: 'Wardrobe and gear', removeItems: 'Wardrobe and gear', removeClothing: 'Wardrobe and gear', gunGear: 'Weapon parts',
-    fixInventory: 'Wardrobe and gear', storyHair: 'Wardrobe and gear', tattoos: 'Wardrobe and gear', barber: 'Barber', mandy: 'Lucia → Mandy', fixVariants: 'Weapon variants', consumables: 'Consumables',
+    fixInventory: 'Wardrobe and gear', storyHair: 'Wardrobe and gear', tattoos: 'Wardrobe and gear', barber: 'Barber', mandy: 'Lucia → Mandy', characterLooks: 'Character looks', fixVariants: 'Weapon variants', consumables: 'Consumables',
     missingAmmo: 'Ammo', ammo: 'Ammo', money: 'Money', stats: 'Stats', raw: 'Save data', outfits: 'Saved outfits',
     outfitEditor: 'Outfit editor', equip: 'Equip item by hash', 'completion.missedEvents': 'Missed events',
     'completion.storyFixes': 'Story fixes', 'completion.hideoutWatches': 'Hideout watch repair', 'completion.heistPrep': 'Heist prep', 'world.radio': 'Radio tracks', 'world.contacts': 'Phone contacts', 'completion.cheats': 'Cheats', 'completion.sidemissions': 'Record optional tasks', 'world.teleport': 'Teleport', 'world.fog': 'Map',
@@ -20799,6 +20819,7 @@
       .concat(bbReview(d.barber, s.file))
       .concat(nlReview(d.nails, s.file))
       .concat(d.mandy?.action ? [{label: d.mandy.action === 'revert' ? 'Revert Mandy → Lucia' : 'Turn Lucia into Mandy', value: d.mandy.action === 'revert' ? 'Mandy' : 'Lucia', newValue: d.mandy.action === 'revert' ? 'Lucia' : 'Mandy'}] : [])
+      .concat(d.characterLooks?.action ? [{label: d.characterLooks.action === 'revert' ? 'Revert character look' : `Play as ${S.items[s.file]?.characterLooks?.presets?.find(p => p.key === d.characterLooks.preset)?.label || d.characterLooks.preset}`, value: S.items[s.file]?.characterLooks?.activeLabel || 'Current look', newValue: d.characterLooks.action === 'revert' ? 'Saved look' : (S.items[s.file]?.characterLooks?.presets?.find(p => p.key === d.characterLooks.preset)?.label || '')}] : [])
       .concat((d.fixInventory || []).map(k => { const R = S.items[s.file]?.invRepair?.characters?.find(x => x.key === k);
         return {label: k === 'lucia' ? 'Inventory fixed (Lucia)' : 'Inventory fixed (Jason)', value: '', newValue: R?.changes ? R.changes.rows + R.changes.items + (R.changes.orphans || 0) + (R.changes.reparented || 0) : 'yes'}; }))
       .concat(d.fixVariants && S.items[s.file]?.variantStates?.garments ? [{label: 'Owned garments shown in the wardrobe', value: '', newValue: S.items[s.file].variantStates.garments}] : []);
@@ -21658,7 +21679,15 @@
       }
       if (a === 'wd-mandy') {
         const next = b.dataset.mandy === 'revert' ? 'revert' : 'apply';
+        delete d.characterLooks;
         if (d.mandy?.action === next) delete d.mandy; else d.mandy = {action: next};
+        wdRender(true);
+        return;
+      }
+      if (a === 'wd-character-look' || a === 'wd-character-look-revert') {
+        delete d.mandy;
+        const next = a === 'wd-character-look-revert' ? {action: 'revert'} : {action: 'apply', preset: b.dataset.preset};
+        if (JSON.stringify(d.characterLooks || {}) === JSON.stringify(next)) delete d.characterLooks; else d.characterLooks = next;
         wdRender(true);
         return;
       }
@@ -22213,7 +22242,7 @@
     if (running()) { saveRefused('busy', STAGE[S.state.job.stage] || S.state.job.stage || ''); return false; }
     S.saveAsk = null;
     const d = draftList(draftOf(s.file));
-    const none = !d.money.length && !d.ammo.length && !d.stats.length && !Object.keys(d.world).length && !d.raw.length && !compCount(d.completion, s.file) && !gunCount(d.guns) && !d.items?.add?.length && !d.removeItems?.remove?.length && !d.removeClothing && !d.gunGear && !d.fixVariants && !d.fixInventory && !d.garage && !d.consumables && !d.missingAmmo && !d.outfits && !d.equip && !d.outfitEditor && !d.storyHair && !d.mandy && !ttCount(d.tattoos) && !bbCount(d.barber);
+    const none = !d.money.length && !d.ammo.length && !d.stats.length && !Object.keys(d.world).length && !d.raw.length && !compCount(d.completion, s.file) && !gunCount(d.guns) && !d.items?.add?.length && !d.removeItems?.remove?.length && !d.removeClothing && !d.gunGear && !d.fixVariants && !d.fixInventory && !d.garage && !d.consumables && !d.missingAmmo && !d.outfits && !d.equip && !d.outfitEditor && !d.storyHair && !d.mandy && !d.characterLooks && !ttCount(d.tattoos) && !bbCount(d.barber);
     if (none && !s.modified) { saveRefused('no_change'); return false; }          // was a silent return
     if (none) {                                // this save's original only: the other saves keep their edits, saved or not
       S.saving = null; S.saveAsk = {file: s.file, kind: 'restore'}; renderPending(); return false;
