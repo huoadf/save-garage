@@ -89,21 +89,55 @@ const app = {
   thumbs: null,
   thumbIo: null,
   loadSeq: 0,
+  vehicleSeq: 0,
   toastTimer: 0,
 };
 
-function toast(msg) {
+function toast(msg, type = 'success') {
   const el = $('#st-toast');
   if (!el) return;
   el.textContent = msg;
+  el.dataset.type = type;
+  el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
   el.classList.add('is-on');
   clearTimeout(app.toastTimer);
-  app.toastTimer = setTimeout(() => el.classList.remove('is-on'), 2500);
+  app.toastTimer = setTimeout(() => el.classList.remove('is-on'), type === 'error' ? 4800 : 2800);
 }
 
-function setStatus(text) {
+function setStatus(text, state = 'ready') {
   const el = $('#st-status');
-  if (el) el.textContent = text;
+  if (!el) return;
+  el.textContent = text;
+  el.dataset.state = state;
+}
+
+function showLoading(title, detail) {
+  const overlay = $('#st-loading');
+  if (!overlay) return;
+  $('#st-loading-title').textContent = title;
+  $('#st-loading-detail').textContent = detail;
+  $('#st-loading-percent').textContent = 'Preparing showroom';
+  $('#st-loading-bytes').textContent = '';
+  $('#st-loading-progress').style.width = '34%';
+  $('#st-loading-progress').classList.add('is-indeterminate');
+  overlay.hidden = false;
+}
+
+function updateLoadingProgress(got, total) {
+  const overlay = $('#st-loading');
+  if (!overlay || overlay.hidden) return;
+  const progress = $('#st-loading-progress');
+  const percent = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+  progress.classList.toggle('is-indeterminate', !total);
+  progress.style.width = total ? `${percent}%` : '34%';
+  $('#st-loading-percent').textContent = total ? `${percent}% loaded` : 'Downloading model';
+  $('#st-loading-bytes').textContent = total ? `${mb(got)} / ${mb(total)} MB` : `${mb(got)} MB`;
+  $('#st-loading-detail').textContent = 'Building your vehicle…';
+}
+
+function hideLoading() {
+  const overlay = $('#st-loading');
+  if (overlay) overlay.hidden = true;
 }
 
 async function fetchJson(url) {
@@ -149,10 +183,13 @@ function observeThumbs() {
 }
 
 async function init() {
+  showLoading('Starting Car Studio', 'Loading the vehicle library…');
+  setStatus('Connecting…', 'busy');
   const host = $('#st-canvas-host');
   $('#sel-quality').value = app.quality;
 
-  app.ctl = new CarStudioController(host, {
+  try {
+    app.ctl = new CarStudioController(host, {
     quality: app.quality,
     onSpin: spinning => $('#btn-spin')?.setAttribute('aria-pressed', String(spinning)),
     onLost: q => {
@@ -181,7 +218,14 @@ async function init() {
       $('#btn-solo-foreign').hidden = !app.merges.length;
       renderPanel();
     },
-  });
+    });
+  } catch (e) {
+    console.error(e);
+    hideLoading();
+    setStatus(`3D view unavailable: ${e.message || e}`, 'error');
+    toast(`Couldn't start the 3D view: ${e.message || e}`, 'error');
+    return;
+  }
 
   bindGlobalEvents();
   await loadCatalog();
@@ -220,13 +264,15 @@ function renderInspectCard() {
 
 async function loadCatalog() {
   try {
-    setStatus('Loading 3D catalog…');
+    setStatus('Loading 3D catalog…', 'busy');
+    $('#st-loading-detail').textContent = 'Connecting to the vehicle library…';
     const info = await fetchJson('/api/models3d');
     const base = info?.assets?.base || 'https://savegarage.dev/assets3d/';
     app.base = base;
     const man = await fetchJson(new URL('manifest.json', base).href);
     app.manifestRaw = man;
     app.garage = readGarage(man, base);
+    $('#st-loading-detail').textContent = 'Preparing available vehicles…';
 
     const bd = {};
     for (const k of ['garage']) {
@@ -263,7 +309,9 @@ async function loadCatalog() {
     list.sort((a, b) => (b.modCount > 0) - (a.modCount > 0) || a.name.localeCompare(b.name));
     app.vehicles = list;
     if (!list.length) {
-      setStatus('No 3D vehicles found.');
+      hideLoading();
+      setStatus('No 3D vehicles found.', 'error');
+      toast('No 3D vehicles were found in the catalog.', 'error');
       return;
     }
 
@@ -278,7 +326,9 @@ async function loadCatalog() {
     await selectVehicle(initial.hash);
   } catch (e) {
     console.error(e);
-    setStatus(`Load failed: ${e.message || e}`);
+    hideLoading();
+    setStatus(`Load failed: ${e.message || e}`, 'error');
+    toast(`Could not load the vehicle library: ${e.message || e}`, 'error');
   }
 }
 
@@ -307,6 +357,9 @@ async function ensurePartSwap(targetHash, donorHash = '') {
 async function selectVehicle(hash, keepVisuals = false) {
   const car = app.byHash.get(hash);
   if (!car) return;
+  const vehicleSeq = ++app.vehicleSeq;
+  showLoading(`Loading ${car.name}`, 'Preparing vehicle configuration…');
+  setStatus(`Loading ${car.name}…`, 'busy');
   app.car = car;
   app.picks = {};
   app.merges = [];
@@ -333,6 +386,7 @@ async function selectVehicle(hash, keepVisuals = false) {
   if (!keepVisuals) resetVisualState(false);
 
   await ensureModCat(hash);
+  if (vehicleSeq !== app.vehicleSeq) return;
   renderPanel();
   await reloadCar(false);
 }
@@ -452,28 +506,41 @@ function buildAssemblyWithMeta(car, cfg, tier, picks, merges) {
 async function reloadCar(keepView = true) {
   const car = app.car;
   if (!car) return;
+  const announceLoaded = !$('#st-loading').hidden;
   const seq = ++app.loadSeq;
   const tier = app.quality === 'hd' ? 'hd' : 'web';
   const {asm, meta} = buildAssemblyWithMeta(car, app.cfg, tier, app.picks, app.merges);
   if (!asm) {
-    setStatus(`No 3D model for ${car.name}`);
+    hideLoading();
+    setStatus(`No 3D model for ${car.name}`, 'error');
+    toast(`No 3D model is available for ${car.name}.`, 'error');
     return;
   }
-  setStatus(`Loading ${mb(asm.bytes)} MB…`);
+  setStatus(`Loading ${mb(asm.bytes)} MB…`, 'busy');
+  if (!$('#st-loading').hidden) {
+    $('#st-loading-title').textContent = `Loading ${car.name}`;
+    $('#st-loading-detail').textContent = 'Downloading and assembling vehicle parts…';
+    updateLoadingProgress(0, asm.bytes);
+  }
   try {
     await app.ctl.loadAssembly(asm, meta, {
       keepView,
       onProgress: (got, tot) => {
         if (seq !== app.loadSeq) return;
-        setStatus(tot ? `${mb(got)} / ${mb(tot)} MB` : `${mb(got)} MB`);
+        setStatus(tot ? `${mb(got)} / ${mb(tot)} MB` : `${mb(got)} MB`, 'busy');
+        updateLoadingProgress(got, tot);
       },
     });
     if (seq !== app.loadSeq) return;
     const modChanges = Object.keys(app.picks).length + app.merges.length;
-    setStatus(`${asm.files.length} parts · ${mb(asm.bytes)} MB${modChanges ? ` · ${modChanges} mod(s)` : ''}`);
+    hideLoading();
+    setStatus(`${asm.files.length} parts · ${mb(asm.bytes)} MB${modChanges ? ` · ${modChanges} mod(s)` : ''}`, 'ready');
+    if (announceLoaded) toast(`${car.name} is ready to customize.`);
   } catch (e) {
     if (seq !== app.loadSeq || e?.name === 'AbortError') return;
-    setStatus(`3D error: ${e.message || e}`);
+    hideLoading();
+    setStatus(`3D error: ${e.message || e}`, 'error');
+    toast(`Couldn't load ${car.name}: ${e.message || e}`, 'error');
   }
 }
 
@@ -902,7 +969,7 @@ async function openSaveBridgeModal() {
   const dlg = $('#dlg-save');
   const body = $('#save-bridge-body');
   dlg.showModal();
-  body.innerHTML = '<p class="st-note">Checking loaded saves in Save Garage…</p>';
+  body.innerHTML = '<div class="st-inline-loading" role="status"><span class="st-loading-spinner" aria-hidden="true"></span><span>Checking loaded saves in Save Garage…</span></div>';
 
   const nMod = Object.keys(app.picks).length + app.merges.filter(m => m.part).length;
   if (!nMod) {
@@ -961,6 +1028,7 @@ async function openSaveBridgeModal() {
     });
   } catch (e) {
     body.innerHTML = `<p class="st-note">Could not connect to Save Garage backend (${esc(e.message)}).</p>`;
+    toast(`Couldn't check Save Garage saves: ${e.message || e}`, 'error');
   }
 }
 
@@ -974,15 +1042,21 @@ function toggleHud(hide) {
 }
 
 function exportBuildJson() {
-  const data = {studio: 'save-garage-car-studio/2', car: app.car?.hash, name: app.car?.name, cfg: app.cfg, picks: app.picks, merges: app.merges, visuals: app.ctl?.state};
-  const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${(app.car?.id || 'car')}-studio-build.json`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  toast('Exported studio build JSON.');
+  try {
+    const data = {studio: 'save-garage-car-studio/2', car: app.car?.hash, name: app.car?.name, cfg: app.cfg, picks: app.picks, merges: app.merges, visuals: app.ctl?.state};
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+    const a = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = `${(app.car?.id || 'car')}-studio-build.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Build exported as JSON.');
+  } catch (e) {
+    toast(`Couldn't export the build: ${e.message || e}`, 'error');
+  }
 }
 
 async function importBuildJson(file) {
@@ -1014,6 +1088,8 @@ function bindGlobalEvents() {
     const b = e.target.closest('[data-pick-car]');
     if (!b) return;
     $('#dlg-cars').close();
+    b.disabled = true;
+    b.classList.add('is-loading');
     await selectVehicle(b.dataset.pickCar);
   });
 
@@ -1136,14 +1212,31 @@ function bindGlobalEvents() {
   }));
 
   $('#btn-photo').addEventListener('click', () => {
-    app.ctl.capturePng(`${app.car?.id || 'gta6'}-studio.png`);
-    toast('Saved PNG screenshot.');
+    try {
+      app.ctl.capturePng(`${app.car?.id || 'gta6'}-studio.png`);
+      toast('Studio screenshot saved as PNG.');
+    } catch (err) {
+      toast(`Couldn't save the screenshot: ${err.message || err}`, 'error');
+    }
   });
   $('#btn-export-build').addEventListener('click', exportBuildJson);
   $('#btn-import-build').addEventListener('click', () => $('#file-import').click());
   $('#file-import').addEventListener('change', async e => {
     const f = e.target.files?.[0];
-    if (f) await importBuildJson(f).catch(err => toast('Invalid build file: ' + err.message));
+    if (f) {
+      const btn = $('#btn-import-build');
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      toast('Importing studio build…', 'info');
+      try {
+        await importBuildJson(f);
+      } catch (err) {
+        toast(`Couldn't import that build: ${err.message || err}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+      }
+    }
     e.target.value = '';
   });
   $('#btn-send-save').addEventListener('click', openSaveBridgeModal);

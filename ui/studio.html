@@ -21,6 +21,17 @@
   <!-- Full-bleed 100vw x 100vh 3D Viewport -->
   <div class="st-viewport" id="st-viewport">
     <div class="st-canvas-host" id="st-canvas-host" tabindex="0"></div>
+    <div class="st-loading" id="st-loading" role="status" aria-live="polite" aria-atomic="true" aria-busy="true">
+      <div class="st-loading-card">
+        <span class="st-loading-spinner" aria-hidden="true"></span>
+        <div class="st-loading-copy">
+          <strong id="st-loading-title">Starting Car Studio</strong>
+          <span id="st-loading-detail">Loading the vehicle library…</span>
+        </div>
+        <div class="st-loading-track" aria-hidden="true"><span id="st-loading-progress"></span></div>
+        <div class="st-loading-meta"><span id="st-loading-percent">Preparing showroom</span><span id="st-loading-bytes"></span></div>
+      </div>
+    </div>
   </div>
 
   <!-- Top Floating Glass Bar -->
