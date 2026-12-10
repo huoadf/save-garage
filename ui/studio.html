@@ -135,13 +135,17 @@
 
   <!-- Right Floating Glass Configurator Dock -->
   <aside class="st-glass st-dock" id="st-dock" aria-label="Car Customizer">
+    <label class="st-control-search">
+      <span aria-hidden="true">⌕</span>
+      <input type="search" id="st-control-search" placeholder="Find paint, spoilers, tint…" aria-label="Find a studio setting or part" title="Search Studio settings (Ctrl+K)" autocomplete="off">
+    </label>
     <nav class="st-tabs" role="tablist">
-      <button type="button" class="st-tab is-active" role="tab" data-tab="paint">Paint</button>
-      <button type="button" class="st-tab" role="tab" data-tab="wheels">Wheels</button>
-      <button type="button" class="st-tab" role="tab" data-tab="parts">Body</button>
-      <button type="button" class="st-tab" role="tab" data-tab="lights">Lights</button>
-      <button type="button" class="st-tab" role="tab" data-tab="liveries">Livery</button>
-      <button type="button" class="st-tab" role="tab" data-tab="merge">Merge</button>
+      <button type="button" class="st-tab is-active" role="tab" aria-selected="true" data-tab="paint">Paint</button>
+      <button type="button" class="st-tab" role="tab" aria-selected="false" data-tab="wheels">Wheels</button>
+      <button type="button" class="st-tab" role="tab" aria-selected="false" data-tab="parts">Body Parts</button>
+      <button type="button" class="st-tab" role="tab" aria-selected="false" data-tab="lights">Lights &amp; Tint</button>
+      <button type="button" class="st-tab" role="tab" aria-selected="false" data-tab="liveries">Decals &amp; Plates</button>
+      <button type="button" class="st-tab" role="tab" aria-selected="false" data-tab="merge">Swap Parts</button>
     </nav>
 
     <!-- Live Click-in-3D Direct Material / Mesh Painter -->

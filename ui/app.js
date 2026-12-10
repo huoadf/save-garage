@@ -10229,15 +10229,15 @@
     $(`[data-vsh="${k}"]`)?.focus({preventScroll: true});
   }
 
-  // ---- Trunk Editor (garage.py trunks): resize trunks (0/2/4/6/10/16 slots), edit stash bags & commodity qty, or test raw items
+  // ---- Trunk Editor (garage.py trunks): preset or custom (0–16) slot counts, stash bags & commodity qty, or test raw items
   function gaTrunkState(file, v) {
     const g = gaDraft(file), staged = g.trunks?.[v.guid];
     const base = v.trunk || {size: 0, slots: [], value: 0};
-    if (!staged) return {size: base.size || 0, slots: (base.slots || []).map(sl => ({
+    if (!staged) return {size: base.size || 0, customSize: null, slots: (base.slots || []).map(sl => ({
       slotIndex: sl.slotIndex ?? 0, item: sl.item, qty: sl.qty || 1,
       contents: (sl.contents || []).map(c => ({item: c.item, qty: c.qty || 1}))
     })), dirty: false};
-    return {size: staged.size !== undefined ? staged.size : (base.size || 0),
+    return {size: staged.size !== undefined ? staged.size : (base.size || 0), customSize: staged.customSize || null,
       slots: Array.isArray(staged.slots) ? staged.slots : (base.slots || []).map(sl => ({
         slotIndex: sl.slotIndex ?? 0, item: sl.item, qty: sl.qty || 1,
         contents: (sl.contents || []).map(c => ({item: c.item, qty: c.qty || 1}))
@@ -10247,7 +10247,7 @@
     const g = gaDraft(file);
     if (!g.trunks[v.guid]) {
       const cur = gaTrunkState(file, v);
-      g.trunks[v.guid] = {guid: v.guid, size: cur.size, slots: structuredClone(cur.slots)};
+      g.trunks[v.guid] = {guid: v.guid, size: cur.size, customSize: cur.customSize, slots: structuredClone(cur.slots)};
     }
     return g.trunks[v.guid];
   }
@@ -10267,7 +10267,7 @@
       const ta = gaTrunkState(s.file, a), tb = gaTrunkState(s.file, b);
       if (ta.dirty !== tb.dirty) return ta.dirty ? -1 : 1;
       if ((tb.slots.length > 0) !== (ta.slots.length > 0)) return tb.slots.length - ta.slots.length;
-      if ((tb.size > 0) !== (ta.size > 0)) return tb.size - ta.size;
+      if (((tb.customSize ?? tb.size) > 0) !== ((ta.customSize ?? ta.size) > 0)) return (tb.customSize ?? tb.size) - (ta.customSize ?? ta.size);
       return String(a.label || '').localeCompare(String(b.label || ''));
     });
     if (!vehs.length) return '<div class="gtr-empty-box">No vehicles found in this save.</div>';
@@ -10284,7 +10284,7 @@
           <span class="gtr-vmeta">
             <span>${esc(whereLbl(v.where))}</span>
             <span>·</span>
-            <span>${st.size ? `${st.slots.length}/${st.size} slots` : 'No trunk'}</span>
+            <span>${(st.customSize ?? st.size) ? `${st.slots.length}/${st.customSize ?? st.size} slots${st.customSize ? ' custom' : ''}` : 'No trunk'}</span>
             ${val ? `<span class="gtr-cash">$${nf.format(val)}</span>` : ''}
           </span>
         </span>
@@ -10295,8 +10295,12 @@
     const byIdx = new Map(st.slots.map(sl => [sl.slotIndex, sl]));
     const commOpts = (cat.commodities || []).map(c => `<option value="${esc(c.id)}">${esc(c.label)}${c.unitValue ? ` ($${nf.format(c.unitValue)})` : ''}</option>`).join('');
     const sizePills = (cat.sizes || [0, 2, 4, 6, 10, 16]).map(n =>
-      `<button type="button" class="gtr-sz${st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : n === 16 ? '16 ★' : `${n}`}</button>`
+      `<button type="button" class="gtr-sz${!st.customSize && st.size === n ? ' is-on' : ''}" data-act="ga-tr-size" data-guid="${esc(sel.guid)}" data-size="${n}">${n === 0 ? 'None' : n === 10 ? '10 ★' : n === 16 ? '16 ★' : `${n}`}</button>`
     ).join('');
+    const displaySize = st.customSize ?? st.size;
+    const customHint = st.customSize
+      ? `Showing ${st.customSize} custom slots. The game save uses its ${st.size}-slot trunk type; the extra ${st.size - st.customSize} slot(s) will be empty.`
+      : 'Enter any count from 0–16. Custom counts use the next game-supported trunk size.';
     const quickPresets = [
       ['marked_t5_99', 'Marked Bills T5 ×99', '$356.4k'],
       ['cocaine_99', 'Cocaine ×99', '$158.4k'],
@@ -10313,7 +10317,7 @@
     }).join('');
 
     const slotCards = [];
-    for (let i = 0; i < st.size; i++) {
+    for (let i = 0; i < displaySize; i++) {
       const sl = byIdx.get(i);
       if (sl) {
         const isBag = bagById.has(sl.item);
@@ -10390,14 +10394,20 @@
               <div class="gtr-hero-meta">
                 ${gaM3d(X.byId.get(sel.model))}
                 <span class="gtr-pill">${esc(whereLbl(sel.where))}</span>
-                <span class="gtr-pill">${st.size ? `${st.slots.length} of ${st.size} slots used` : 'No trunk row'}</span>
+                <span class="gtr-pill">${displaySize ? `${st.slots.length} of ${displaySize} slots used${st.customSize ? ' · custom' : ''}` : 'No trunk row'}</span>
                 ${val ? `<span class="gtr-pill is-cash">$${nf.format(val)}</span>` : ''}
                 ${st.dirty ? `<span class="gtr-pill is-edited">Unsaved edit</span>` : ''}
               </div>
             </div>
           </div>
-          <div class="gtr-sizes" role="group" aria-label="Trunk capacity">
-            <span class="gtr-sizes-lbl">Slots</span>${sizePills}
+          <div class="gtr-capacity-controls">
+            <div class="gtr-sizes" role="group" aria-label="Preset trunk capacity">
+              <span class="gtr-sizes-lbl">Slots</span>${sizePills}
+            </div>
+            <label class="gtr-custom-size">Custom
+              <input type="number" min="0" max="16" step="1" value="${st.customSize || ''}" placeholder="0–16" data-ga-tr-size="${esc(sel.guid)}" aria-label="Custom trunk slots" aria-describedby="tr-custom-hint-${esc(sel.guid)}">
+            </label>
+            <p class="gtr-custom-hint" id="tr-custom-hint-${esc(sel.guid)}">${esc(customHint)}</p>
           </div>
         </div>
         <div class="gtr-toolbar">
@@ -10411,7 +10421,7 @@
           ${st.dirty ? `<button type="button" class="btn small quiet" data-act="ga-tr-reset" data-guid="${esc(sel.guid)}">Reset vehicle</button>` : ''}
         </div>
         ${st.size > 0 ? `<div class="gtr-grid">${slotCards.join('')}</div>`
-          : `<div class="gtr-empty-box"><p style="margin:0 0 .35rem"><strong>No trunk storage on this vehicle.</strong></p><p class="note" style="margin:0">Pick <b>2</b>, <b>4</b>, <b>6</b>, <b>10 ★</b>, or <b>16 ★</b> above to test adding a trunk row to this vehicle.</p></div>`}
+          : `<div class="gtr-empty-box"><p style="margin:0 0 .35rem"><strong>No trunk storage on this vehicle.</strong></p><p class="note" style="margin:0">Choose a preset or enter a custom slot count above to test adding trunk storage.</p></div>`}
       </section>
     </div>`;
   }
@@ -10433,6 +10443,7 @@
       const sz = parseInt(b.dataset.size, 10);
       const tr = gaTrunkEnsure(s.file, v);
       tr.size = sz;
+      tr.customSize = null;
       if (sz === 0) tr.slots = [];
       else tr.slots = (tr.slots || []).filter(x => x.slotIndex < sz);
       gaTidy(s.file); gaTrunkRender(); return;
@@ -10442,16 +10453,14 @@
     if (a === 'ga-tr-fill') {
       const pre = (G.trunkCatalog?.presets || []).find(p => p.id === (b.dataset.preset || 'cocaine_99'));
       if (!pre) return;
-      const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
-      tr.size = n;
+      const tr = gaTrunkEnsure(s.file, v), n = tr.customSize || tr.size || 6;
       tr.slots = Array.from({length: n}, (_, i) => ({slotIndex: i, item: pre.item, qty: pre.qty || 1, contents: structuredClone(pre.contents || [])}));
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-fillval') {
       const dollars = Math.max(3600, parseInt($(`#tr-target-val-${guid}`)?.value || '356400', 10) || 356400);
       const qty = Math.max(1, Math.min(qtyMax, Math.round(dollars / 3600)));
-      const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
-      tr.size = n;
+      const tr = gaTrunkEnsure(s.file, v), n = tr.customSize || tr.size || 6;
       tr.slots = Array.from({length: n}, (_, i) => ({slotIndex: i, item: '0f8b3aa4', qty: 1, contents: [{item: 'faef2a6a', qty}]}));
       gaTidy(s.file); gaTrunkRender(); return;
     }
@@ -10479,12 +10488,12 @@
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (a === 'ga-tr-fillfirst') {
-      const firstEmpty = Array.from({length: v.trunk?.size || 10}, (_, i) => i).find(i => $(`#tr-item-${guid}-${i}`));
+      const current = gaTrunkState(s.file, v), n = (current.customSize ?? current.size) || 6;
+      const firstEmpty = Array.from({length: n}, (_, i) => i).find(i => $(`#tr-item-${guid}-${i}`));
       const selId = firstEmpty !== undefined ? ($(`#tr-item-${guid}-${firstEmpty}`)?.value || '').trim().toLowerCase() : (G.trunkCatalog?.items?.[0]?.id || '');
       const selQ = firstEmpty !== undefined ? Math.max(1, Math.min(qtyMax, parseInt($(`#tr-itemq-${guid}-${firstEmpty}`)?.value || '1', 10) || 1)) : 1;
       if (!/^[0-9a-f]{8}$/.test(selId)) return;
-      const tr = gaTrunkEnsure(s.file, v), n = tr.size || 6;
-      tr.size = n;
+      const tr = gaTrunkEnsure(s.file, v);
       const used = new Set((tr.slots || []).map(x => x.slotIndex));
       for (let i = 0; i < n; i++) if (!used.has(i)) tr.slots.push({slotIndex: i, item: selId, qty: selQ, contents: []});
       gaTidy(s.file); gaTrunkRender(); return;
@@ -10527,11 +10536,15 @@
     if (d.gaTrSize !== undefined) {
       const v = (G.vehicles || []).find(x => x.guid === d.gaTrSize);
       if (!v) return;
-      const sz = parseInt(el.value, 10);
+      if (!el.value.trim()) { gaTrunkRender(); return; }
+      const requested = Math.max(0, Math.min(16, parseInt(el.value, 10) || 0));
+      const sizes = G.trunkCatalog?.sizes || [0, 2, 4, 6, 10, 16];
+      const sz = requested ? (sizes.find(n => n >= requested) || 16) : 0;
       const tr = gaTrunkEnsure(s.file, v);
       tr.size = sz;
-      if (sz === 0) tr.slots = [];
-      else tr.slots = (tr.slots || []).filter(x => x.slotIndex < sz);
+      tr.customSize = requested && !sizes.includes(requested) ? requested : null;
+      if (requested === 0) tr.slots = [];
+      else tr.slots = (tr.slots || []).filter(x => x.slotIndex < requested);
       gaTidy(s.file); gaTrunkRender(); return;
     }
     if (d.gaTrCqty !== undefined) {
@@ -10824,7 +10837,7 @@
     mine: ['Change the cars you have, or fill an empty spot with a new one.', ['Pick a garage', 'Pick a car, or a free spot', 'Change it', GA3_SAVE]],
     studio: ['Try new parts and a livery on a car in 3D.', ['Pick a car', 'Pick a part for each place on the car', GA3_SAVE]],
     merge: ['My Mods: put parts from any GTA VI vehicle on your car, in 3D.', ['Pick a car', 'Pick parts in the Workbench', GA3_SAVE]],
-    trunks: ['Edit vehicle trunk capacity (2/4/6/10/16 slots), stash bags, commodity quantities, or test raw items in any trunk.', ['Pick a vehicle', 'Resize trunk or edit slots & quantities', GA3_SAVE]],
+    trunks: ['Edit vehicle trunk capacity with 2/4/6/10/16 presets or a custom 0–16 count, then edit stash bags, commodity quantities, or raw items.', ['Pick a vehicle', 'Resize trunk or edit slots & quantities', GA3_SAVE]],
     add: ['Put a new car in one of your free spots.', ['Find a car', 'Select Add', 'Check its spot under Cars to add', GA3_SAVE]],
     police: ['Add police cars, fire trucks and ambulances.', ['Pick a look', 'Select Add', GA3_SAVE]],
     special: ['Add edition cars, standout looks and special vehicles.', ['Pick a car', 'Select Add', GA3_SAVE]],

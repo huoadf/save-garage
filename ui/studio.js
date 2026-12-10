@@ -63,6 +63,14 @@ const CURATED_PAINTS = [
 
 const TINT_NAMES = ['Stock', 'Light Smoke', 'Dark Smoke', 'Limo', 'Pure Black'];
 const STAGE_ORDER = ['dark', 'sunset', 'neon', 'garage'];
+const SEARCH_TAB_HINTS = [
+  ['wheels', ['wheel', 'rim', 'tire', 'tyre', 'stance', 'suspension', 'camber', 'fitment', 'offset', 'brake']],
+  ['liveries', ['livery', 'liveries', 'decal', 'sticker', 'plate', 'license', 'registration']],
+  ['lights', ['light', 'lights', 'headlight', 'lamp', 'tint', 'window', 'neon', 'underglow']],
+  ['merge', ['merge', 'donor', 'swap', 'borrow', 'emergency kit', 'other car', 'police kit']],
+  ['parts', ['body', 'spoiler', 'bumper', 'mirror', 'hood', 'bonnet', 'skirt', 'exhaust', 'grille', 'grill', 'roof', 'wing', 'fender', 'carbon', 'mod']],
+  ['paint', ['paint', 'color', 'colour', 'chrome', 'trim', 'pearl', 'matte', 'gloss', 'blackout', 'material']],
+];
 
 const app = {
   base: '',
@@ -571,7 +579,54 @@ function renderPanel() {
   else if (app.tab === 'liveries') renderLiveriesTab(panel, car);
   else if (app.tab === 'merge') renderMergeTab(panel, car);
 
+  applyPanelSearch();
   observeThumbs();
+}
+
+function tabForSearch(query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return '';
+  return SEARCH_TAB_HINTS.find(([, words]) => words.some(word => q.includes(word)))?.[0] || '';
+}
+
+function applyPanelSearch() {
+  const panel = $('#st-panel');
+  if (!panel) return;
+  const query = ($('#st-control-search')?.value || '').trim().toLowerCase();
+  const sections = $$('.st-sec', panel);
+  let matches = 0;
+
+  for (const section of sections) {
+    const slots = app.tab === 'parts' ? $$('.st-slot-box', section) : [];
+    if (query && slots.length) {
+      let slotMatches = 0;
+      for (const slot of slots) {
+        const found = slot.textContent.toLowerCase().includes(query);
+        slot.hidden = !found;
+        if (found) slotMatches++;
+      }
+      const titleMatches = section.querySelector('.st-sec-h')?.textContent.toLowerCase().includes(query);
+      if (titleMatches) for (const slot of slots) slot.hidden = false;
+      section.hidden = !slotMatches && !titleMatches;
+    } else {
+      section.hidden = !!query && !section.textContent.toLowerCase().includes(query);
+    }
+    if (!section.hidden) matches++;
+  }
+
+  let empty = $('.st-search-empty', panel);
+  if (query && !matches) {
+    if (!empty) {
+      empty = document.createElement('p');
+      empty.className = 'st-note st-search-empty';
+      empty.setAttribute('role', 'status');
+      panel.append(empty);
+    }
+    empty.textContent = `No matches in ${$('.st-tab.is-active')?.textContent.trim() || 'this category'}. Try another search or clear the field.`;
+    empty.hidden = false;
+  } else if (empty) {
+    empty.hidden = true;
+  }
 }
 
 function swatchGridHtml(bucket, activeColor, extraColors = []) {
@@ -941,6 +996,7 @@ async function renderMergeTab(panel, car) {
   }).join('');
 
   hostBox.innerHTML = `${kitHtml}${slotHtml || '<p class="st-note">No 3D donor pieces available on this car.</p>'}`;
+  applyPanelSearch();
   observeThumbs();
 }
 
@@ -1084,6 +1140,20 @@ function bindGlobalEvents() {
   $('#btn-close-cars').addEventListener('click', () => $('#dlg-cars').close());
   $('#inp-car-search').addEventListener('input', renderCarGrid);
   $('#sel-car-filter').addEventListener('change', renderCarGrid);
+  $('#st-control-search').addEventListener('input', e => {
+    const targetTab = tabForSearch(e.target.value);
+    if (targetTab && targetTab !== app.tab) {
+      app.tab = targetTab;
+      $$('.st-tab').forEach(button => {
+        const active = button.dataset.tab === targetTab;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', String(active));
+      });
+      renderPanel();
+    } else {
+      applyPanelSearch();
+    }
+  });
   $('#car-picker-grid').addEventListener('click', async e => {
     const b = e.target.closest('[data-pick-car]');
     if (!b) return;
@@ -1117,6 +1187,11 @@ function bindGlobalEvents() {
   $('#btn-hide-hud').addEventListener('click', () => toggleHud(true));
   $('#btn-show-hud').addEventListener('click', () => toggleHud(false));
   document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+      e.preventDefault();
+      $('#st-control-search').focus();
+      return;
+    }
     if (e.key.toLowerCase() === 'h' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
       toggleHud(!app.hudHidden);
     }
@@ -1207,6 +1282,7 @@ function bindGlobalEvents() {
   $$('.st-tab').forEach(b => b.addEventListener('click', () => {
     $$('.st-tab').forEach(x => x.classList.remove('is-active'));
     b.classList.add('is-active');
+    $$('.st-tab').forEach(x => x.setAttribute('aria-selected', String(x === b)));
     app.tab = b.dataset.tab;
     renderPanel();
   }));
