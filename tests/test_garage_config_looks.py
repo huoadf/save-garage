@@ -72,7 +72,7 @@ class ConfigLooks(unittest.TestCase):
             self.assertNotIn(key, gpv.BY_KEY)
             self.assertNotIn(key, gpv.BY_PRESET)
         # 1.54.0: the game variants' looks and standouts too (garagevariants; test_garage_game_variants.py)
-        self.assertEqual(len(standout.ALL), len(standoutdata.RECIPES) + len(garagelooks.LOOKS) + len(garagevariants.LOOKS)
+        self.assertEqual(len(standout.ALL), len(standout.RECIPES) + len(garagelooks.LOOKS) + len(garagevariants.LOOKS)
                          + len(garagevariants.STANDOUTS) + len(garagevariants.CALLED) + len(garagevariants.MISSION))   # 1.55.0
         self.assertEqual(len(standout.BY_PRESET), len(standout.ALL))
 
