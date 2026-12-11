@@ -269,11 +269,11 @@ eval(take('  const gaDraft =', '  // a plate as read()') + take('  const gaCallO
 // the cards of the 1.55.0 lists: an aircraft standout with its call warning, a mission look with its parts left out and
 // its 3D view on the mission version's own model, each under its own heading and out of the DKSus17 list
 {
-  const nf = new Intl.NumberFormat('en-US'), ic = () => '', riskTag = r => `<span class="risk">${r}</span>`, gaClass = c => c;
+  const nf = new Intl.NumberFormat('en-US'), ic = () => '', riskTag = r => `<span class="risk">${r}</span>`, gaClass = c => c, gaPic = () => '';
   const gaIcon = () => 'car', geBtn = () => '', m3d = [];
   const main = {addEventListener() {}};
   const m3dFor = (kind, key) => kind === 'vehicle' && key === '5b653ef6' ? {garage: {configs: {0: {}, 2: {}}}} : null;
-  const gaM3d = (m, config) => { m3d.push([m.model, config]); return ''; };
+  const gaM3d = (m, config) => { m3d.push([m.model, config]); return m.model === '5b653ef6' ? `<button data-config="${config}"></button>` : ''; };
   const mods = [{model: 'b79c1bf5', label: 'Shamal', class: 'Aircraft'}, {model: '3adb9758', label: 'Sugoi', class: 'Sedans'}];
   const so = new Map([['b79c1bf5:fa2f8c2f', {model: 'b79c1bf5', preset: 'fa2f8c2f', name: 'Love Fist Shamal', called: true, mission: null, dropped: 0, config: 0}],
                       ['3adb9758:11111111', {model: '3adb9758', preset: '11111111', name: 'Sugoi rally (mission version, config 0)', called: false, mission: '5b653ef6', dropped: 1, config: 0}],
@@ -291,11 +291,11 @@ eval(take('  const gaDraft =', '  // a plate as read()') + take('  const gaCallO
     assert.ok(air.includes('Not tested on a PS5') && air.includes('Called with ScooterBrothers') && air.includes('Call it outside in an open area.'));
     assert.ok(air.includes('<p class="ga-card-note">PS5 only</p>') && !mis.includes('PS5 only'));   // the PS5-only note on a called card
     assert.ok(!air.includes('Sugoi'));
-    assert.ok(air.includes('3D model unavailable') && !air.includes('data-act="ga-card-open"'));
+    assert.ok(air.includes('data-act="ga-standout-add"') && !air.includes('data-act="ga-card-open"')); // v1.57 lets a known aircraft be added without a 3D preview
     assert.ok(mis.includes('id="ga-mission-looks"') && mis.includes('Mission versions') && mis.includes('Not tested on a PS5'));
     assert.ok(mis.includes('One of its parts is left out') && mis.includes('2 of its parts are left out'));
     assert.deepEqual(m3d.filter(x => x[0] === '5b653ef6'), [['5b653ef6', 0], ['5b653ef6', 2]]);
-    assert.equal((mis.match(/data-act="ga-card-open" data-key="5b653ef6"/g) || []).length, 2);
+    assert.equal((mis.match(/data-act="ga-standout-add"/g) || []).length, 2);
     assert.ok(mis.includes('data-config="0"') && mis.includes('data-config="2"'));
     assert.ok(!m3d.some(x => x[0] === '3adb9758'));                                    // never the base with the version's number
     assert.ok(gaMissionLooks(s, 'shamal', true).includes('No vehicles match'));

@@ -41,8 +41,8 @@ class Standout(unittest.TestCase):
     def test_all_recipes_round_trip(self):
         # and the game configuration looks (1.52.0), the game's standouts (1.54.0, test_garage_game_variants.py), the
         # aircraft standouts and the mission looks (1.55.0, test_garage_standouts_155.py)
-        self.assertEqual(len([r for r in self.garage['standouts'] if not (r['look'] or r['game'] or r['called'] or r['mission'])]), 55)
-        self.assertEqual(len(standout.RECIPES), 55)
+        self.assertEqual(len([r for r in self.garage['standouts'] if not (r['look'] or r['game'] or r['called'] or r['mission'])]), 68)
+        self.assertEqual(len(standout.RECIPES), 68)  # 55 upstream + 13 custom fork recipes
         self.assertTrue(all('status' not in row for row in self.garage['standouts']))
         for (model, preset), recipe in standout.RECIPES.items():
             with self.subTest(vehicle=recipe['name']):
@@ -74,7 +74,8 @@ class Standout(unittest.TestCase):
                 self.assertFalse(set(g.TRACKER_WORDS).intersection(g.record_words(raw)))
                 self.assertFalse(g.OMITTED_PARTS.intersection(g.record_words(raw)))
                 self.assertFalse(set(g.TRACKER_ITEMS).intersection(item for item, _, _ in children))
-                self.assertEqual(g.record_plate(raw)[2], g.DONOR_BYTES)
+                expected_plate = g.plate_bytes(standout.PLATES[model, preset]) if (model, preset) in standout.PLATES else g.DONOR_BYTES
+                self.assertEqual(g.record_plate(raw)[2], expected_plate)
                 self.assertTrue(next(e for e in log if e.get('step') == 'vehicle')['experimental'])
                 self.assertEqual(g.apply(out, choice), (out, []))
         self.assertEqual(standout.RECIPES[DUBSTA]['saved_preset'], DUBSTA[1])

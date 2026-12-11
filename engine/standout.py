@@ -11,6 +11,8 @@ import zlib
 from money import joaat
 import garagelooks
 import garagevariants
+import garagemods
+import meggapresets
 from standoutdata import RECIPES
 
 ART = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parents[1]) / 'ui' / 'art' / 'standouts'
@@ -102,6 +104,94 @@ def checksum(model, preset, recipe):
     values = (model, preset, recipe['spec'], recipe['item'], recipe['saved_preset'], recipe['parts'], recipe['children'])
     return zlib.crc32(json.dumps(values, separators=(',', ':')).encode('ascii'))
 
+
+def _build_guffy_tempesta():
+    mh = 0x1044926f
+    preset = joaat('custom_tempesta_guffy_hitnrun')
+    base = garagevariants.STANDOUTS[(mh, 340078807)]  # Raul's Tempesta (Forged Dry Carbon trim, Sizing 20)
+    sl_map = garagemods.slots(mh)
+    want = {
+        'livery': 0x72d88201,          # Güffy Grit
+        'rims': 0x4857bd68,            # Forgbilt Domed Turbofan Rims (rim_race_041)
+        'spoiler': 0xf76e9f00,         # Aggressive Top Mounted Wing
+        'splitter': 0x815cad49,        # Splitter w/ Bolted Winglets
+        'skirt_splitter': 0xffa68fd9,  # Skirts w/ Bolted Winglets
+        'diffuser': 0x1c362147,        # Performance Diffuser
+        'boost': 0x587b20f4,           # Nitrous Boost
+        'transmission': 0x20d4dd0a,    # Transmission Upgrade Level 3
+    }
+    drop = {0xb95297dd, 0x0d191472}    # Raul's Sport Roof Lights + livery
+    for sl in want:
+        if sl in sl_map:
+            drop.update(sl_map[sl]['options'])
+            drop.update(sl_map[sl]['stock'])
+        if sl in garagemods.LOOSE:
+            drop.update(garagemods.words(garagemods.LOOSE[sl]))
+    parts = tuple(w for w in base['parts'] if w not in drop) + tuple(want.values())
+    drop_slots = {joaat(f'slotid_vmod_tempesta_base_{sl}') for sl in (*want.keys(), 'lights_roof')}
+    children = [c for c in base['children'] if c[1] not in drop_slots]
+    for sl, w in want.items():
+        it = garagemods.ITEM.get(w, 0)
+        if it:
+            children.append((it, joaat(f'slotid_vmod_tempesta_base_{sl}'), False))
+    rec = {
+        'name': "Güffy Tempesta (Hit 'n' Run)",
+        'source': "Custom Hit 'n' Run VC clone (Güffy Grit + Forgbilt Domed Turbofan Rims)",
+        'spec': base['spec'],
+        'item': base['item'],
+        'saved_preset': 0,
+        'parts': parts,
+        'children': tuple(children),
+        'checksum': 0,
+    }
+    rec['checksum'] = checksum(mh, preset, rec)
+    return (mh, preset), rec
+
+
+_GUFFY_K, _GUFFY_REC = _build_guffy_tempesta()
+# Street-Blazer.sgvehicle.json, exported from the captured Street Blazer build.
+_QUAD_K = (0xe5ba6858, 0x11e6bd0f)
+_QUAD_REC = {
+    'name': '2-Stroke Quad',
+    'source': 'Street-Blazer.sgvehicle.json',
+    'item': 0x909c7668,
+    'spec': 0x03127ce8,
+    'saved_preset': 0,
+    'parts': (
+        0xba0278a5, 0xf1473a49, 0xb371e58d, 0x05f50f71, 0xe4b53d8d, 0x09ad1256, 0x24057d0a, 0x721b6413,
+        0x5e7b5550, 0x89f88ab3, 0x022dfb78, 0xbcf151cd, 0x2a99048e, 0x58b6bea4, 0xb5b05fd4, 0x78a686bb,
+        0x785d7af9, 0x80a306cf, 0x9ddff290, 0x08179f1f, 0x587b20f4, 0xe9c70ed1, 0xdfa36f0a, 0x86e837e1,
+        0x1c3a23d8, 0x319bfe19, 0x66a19d20, 0xcc46be7c, 0x851d6b29, 0x8654cb48, 0x43d65ae1, 0xa6e56797,
+        0x99f16c5d, 0x6e48e7fb, 0x5dbe22d4, 0xf95b2eb3, 0xd10fed8f, 0x950710ff, 0x79d8db9d, 0x4ff44ba7,
+        0x7746ae15, 0x20aee17a, 0x77e7714c, 0x877cfbae, 0xfb76ceb1, 0xd6dea63d, 0x4177f85d, 0x48bfc8df,
+        0xe305db98, 0xabaed4be, 0xf3228b66, 0x6f2fdc35, 0x73070847, 0x16f1ee64, 0x2b2c47f5, 0x0a2fdf72,
+        0x07388d4a, 0x82ee83b8, 0x4e10e88c, 0x151aa2d5, 0xb20561ac, 0x9653904e, 0xc7817032, 0x421e1400,
+        0xf805cc9d, 0x5f4312f0, 0x502b23b2, 0xf4614e00, 0x4247131b, 0x87404799, 0xa5b45276, 0x8150caef,
+        0xbc90a99d, 0x77b35351, 0xd19b3a40, 0x27fb7ee3, 0x870cf372, 0x1a904aa0, 0xe8fd9f03, 0x489510fd,
+        0x3b5236a3, 0x3e984730, 0x97864bb9, 0x714da3b8, 0xc5937759, 0xfa3a3768, 0x07dce204, 0x32303747,
+        0x2ee0ff64, 0xc6facbcc, 0x8676f7f8, 0x4a304098, 0x38928feb, 0x0f3ed2fc, 0x87d10eb5, 0xbe8f143c,
+        0x85c63530, 0x13b2a8eb, 0xc906737a, 0xa4e49ede, 0xe914a33c, 0x62af2238, 0x3864d236, 0x94c04466,
+        0xd8882d17, 0xb6831b62, 0x67a1d05b, 0x91c34993, 0x61687da6, 0x5e6f3545, 0x7bbc0204, 0xf3dd47ef,
+        0x46f18adb, 0x40c8f383, 0x173aa9aa, 0x9f5fc781, 0xd2a86560, 0xd8f61c7f, 0x451f67f6, 0x91f603a7,
+        0x21f9822e, 0xd9452171, 0xd331ec15, 0x31fd003b, 0xf29d812b, 0x95700f1e, 0xd016ecdf, 0x68bc3b8f,
+        0x172cc303, 0x0732fed6, 0x603530d0, 0x1511a446, 0xfdde2f44, 0x82007c51, 0x143cadab, 0xd6e11dd4,
+        0x32457851, 0x5e40768e, 0xdb061e7b, 0xbc628eaf, 0x1eff7cde, 0x66f52944, 0x97d7b43e, 0x232be68a,
+        0x9aa0f688, 0x645f7cf9, 0x951d9c0c, 0xbbbe389d, 0x20d4dd0a, 0x81c0c69b, 0x754630e6, 0x6cd224d5,
+        0x3cffc27a, 0xe04db9f2,
+    ),
+    'children': (
+        (0x0e238755, 0x267e55a2, False),
+        (0xc2b6d5aa, 0xc4bc364e, False),
+        (0xd82793df, 0x7e072171, False),
+    ),
+    'checksum': 0x728119fc,
+}
+RECIPE_NOTES[_QUAD_K] = 'Custom Street Blazer build imported from a vehicle file. PS5 round-trip testing is pending.'
+CUSTOM = {_GUFFY_K: _GUFFY_REC, _QUAD_K: _QUAD_REC, **meggapresets.RECIPES}
+PLATES = {**PLATES, **meggapresets.PLATES}
+RECIPES = {**RECIPES, **CUSTOM}
+ALL = {**RECIPES, **CONFIG_LOOKS, **GAME, **CALLED, **MISSION}
+BY_PRESET = {preset: (model, preset) for model, preset in ALL}
 
 # WRONG_FACING_CAPTURES (GitHub #228): captures shot from the car's right, so the car faces the opposite way to every
 # other standout photo and to the carpics renders (which are all a 3/4 front LEFT view). Save Garage does not show these
