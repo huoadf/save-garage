@@ -2,7 +2,8 @@
 # the additional terms in NOTICE. See LICENSE.
 """GarlicSaves client: decrypt, encrypt and transfer-key derivation, and the sign-in that gets this installation its
 worker key. Uses curl because Cloudflare blocks Python's own HTTP fingerprint."""
-import errno, json, math, select, subprocess, sys, time, urllib.request, urllib.parse, shutil, os, re, socket, threading, unicodedata, uuid, zipfile
+import email.utils, errno, json, math, select, subprocess, sys, time, urllib.request, urllib.parse, shutil, os, re, socket, threading, unicodedata, uuid, zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 import curlshim
 import winpath
@@ -39,6 +40,16 @@ SIGNIN_LIMIT = 600              # seconds a sign-in waits for the user at most (
 SIGNIN_EVERY = 3                # the fewest seconds between two checks, whatever interval GarlicSaves asks for
 SIGNIN_SLOWER = 5               # seconds added to the interval each time GarlicSaves asks to slow down (HTTP 429)
 SIGNIN_MISSES = 3               # checks in a row that may get no answer, or a 5xx, before the sign-in gives up
+# 1.59.0: a 429 to the code request (POST /api/v1/device/code: GarlicSaves allows 20 an hour per network, docs) with a
+# Retry-After of at most this many seconds is waited out, with a countdown, and the code asked for once more; a longer
+# wait, or none given, ends the sign-in (rate_limited) at once. Never more than one request again: each press of Sign in
+# that GarlicSaves turns away counts against the network's allowance, and can keep the limit on.
+SIGNIN_RETRY_MAX = 60
+CODE_PATH = '/api/v1/device/code'
+# 1.59.0: the signed-in account (GET /api/v1/account with the worker key, garlicsaves.com/api/docs, read as GarlicSaves'
+# own GarlicTransfer reads it: electron/priority_queue.cjs, parseAccount). Only its username and whether it has Priority
+# now are kept (account()); billing dates, the plan's kind and renewal are never kept or shown.
+ACCOUNT_PATH = '/api/v1/account'
 # What the sign-in accepts from GarlicSaves. A worker key or device code is printable ASCII without spaces, quotes or
 # backslashes (it goes in a header, and to curl on its standard input); the code the user types is letters, digits,
 # hyphens and spaces; an installation ID letters, digits and ._:-
@@ -79,26 +90,78 @@ def clean_proxy(v):
     s = str(v or '').strip()
     if not s or _PROXY_BAD.search(s):
         return ''
-    host = s.split('://', 1)[1] if '://' in s else s
-    host = host.rsplit('@', 1)[-1]              # a user:pass@ is fine; the host after it must not be empty
-    if not host or host[0] in ':/':             # 'https://', 'http://:3128', 'http:///path': no host for curl to use
+    scheme, sep, rest = s.partition('://')
+    if not sep:
+        scheme, rest = '', s
+    elif scheme.lower() not in PROXY_SCHEMES:   # 1.58.0: a PAC file's address (pac+http://), ftp://, socks6://: curl
+        return ''                               # knows none of them as a proxy (exit 7 "Unsupported proxy scheme")
+    user, at, where = rest.rpartition('@')      # a user:pass@ is fine (the last @ ends it); the host after it must not be empty
+    host, slash, path = where.partition('/')
+    if not host or host[0] == ':':              # 'https://', 'http://:3128', 'http:///path': no host for curl to use
         return ''
-    return s
+    if host.startswith('['):                    # an IPv6 address: [address] or [address]:port
+        end = host.find(']')
+        if end < 2 or host[end + 1:] and not host[end + 1:].startswith(':'):
+            return ''
+        port = host[end + 2:] if host[end + 1:] else None
+    else:
+        port = host.split(':', 1)[1] if ':' in host else None
+        if '[' in host or ']' in host:
+            return ''
+    if port is not None and not (port.isdigit() and 0 < int(port) < 65536):
+        return ''                               # 1.58.0: 'host:99999', 'host:', 'host:abc': curl exit 5
+    if at:                                      # 1.58.0: a password with @, #, / or ? in it, as typed: curl would read the
+        user = _USERINFO_ESC.sub(lambda m: urllib.parse.quote(m.group(0), safe=''), user)   # rest as its host (exit 5)
+    return (scheme + '://' if sep else '') + user + at + host + slash + path
+
+
+# The proxy schemes curl takes for -x (and in http_proxy and the like); anything else is refused (curl exit 7)
+PROXY_SCHEMES = ('http', 'https', 'socks', 'socks4', 'socks4a', 'socks5', 'socks5h')
+# In a proxy's user:pass, what has to be %-encoded for curl to find the host after it: '@', '#', '/', '?', and a '%'
+# that doesn't start a %XX escape already there
+_USERINFO_ESC = re.compile(r'[@#/?\[\]]|%(?![0-9A-Fa-f]{2})')
+# The proxy variables curl reads itself when it isn't given -x (lower-case http_proxy only: curl ignores HTTP_PROXY)
+PROXY_VARS = ('http_proxy', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')
+
+
+def proxy_env_problems(env=None):
+    """{variable: cleaned value ('' when curl can't use it at all)} of the proxy variables curl would read itself whose
+    value isn't one it takes as it is (clean_proxy). Names only ever leave this module, never the values."""
+    env = os.environ if env is None else env
+    out = {}
+    for n in PROXY_VARS:
+        if n in env and env[n]:
+            v = clean_proxy(env[n])
+            if v != env[n]:
+                out[n] = v
+    return out
 
 
 def curl_env():
     """The environment curl runs with, or None for this process's own. The packaged Linux app (PyInstaller) runs with
     LD_LIBRARY_PATH pointing at its bundled libraries; a system curl that inherited it would load the bundled libssl
     instead of the one it was built for and fail before sending anything (as the browser opener did in 1.51.0, see
-    engine/app.py open_browser). curl gets the library path the app was started with (LD_LIBRARY_PATH_ORIG), or none."""
-    if not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
+    engine/app.py open_browser). curl gets the library path the app was started with (LD_LIBRARY_PATH_ORIG), or none.
+    1.58.0 (Discord #support, a 1.57.0 sign-in still failing with curl exit 43): curl reads http_proxy, https_proxy and
+    ALL_PROXY itself when Save Garage gives it no -x. 1.57.0 cleaned the proxy it hands to -x, but a variable it had
+    dropped as unusable (a blank or broken HTTPS_PROXY) still reached curl through its environment, and ALL_PROXY was
+    never looked at: the same failure. Such a variable is now cleaned the same way (clean_proxy) in curl's environment,
+    or left out when nothing in it is usable."""
+    bad = proxy_env_problems()
+    if not bad and not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
         return None
     e = dict(os.environ)
-    orig = e.get('LD_LIBRARY_PATH_ORIG')
-    if orig:
-        e['LD_LIBRARY_PATH'] = orig
-    else:
-        e.pop('LD_LIBRARY_PATH', None)
+    if sys.platform.startswith('linux') and getattr(sys, 'frozen', False):
+        orig = e.get('LD_LIBRARY_PATH_ORIG')
+        if orig:
+            e['LD_LIBRARY_PATH'] = orig
+        else:
+            e.pop('LD_LIBRARY_PATH', None)
+    for n, v in bad.items():
+        if v:
+            e[n] = v
+        else:
+            e.pop(n, None)
     return e
 
 
@@ -152,6 +215,100 @@ def revocation_failure(exit, text):
 def revocation_error(e):
     """Whether e is a NetworkError for that (revocation_failure)."""
     return isinstance(e, NetworkError) and revocation_failure(e.exit, e.stderr)
+
+
+# How every curl Save Garage runs for an answer tells its HTTP status (1.58.0, GitHub #309): from the response headers
+# curl prints with ANSWER_ARGS (-D -, before the body when the body comes to standard output too), read by
+# parse_response(). Never -w: a Windows curl 8.8.0 (Schannel) in mainland China refused any -w at all with exit 43
+# ("-w hello" as much as "-w %{http_code}"), so every sign-in failed with signin_unreachable while the same request
+# without -w was answered 201.
+ANSWER_ARGS = ('-D', '-')
+HEAD = re.compile(rb'HTTP/[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n')    # a response's status line and headers
+_STATUS = re.compile(rb'HTTP/[0-9.]+[ \t]+([1-5][0-9][0-9])(?![0-9])')
+
+
+def parse_response(out):
+    """curl's standard output from a run with ANSWER_ARGS -> (HTTP status, headers, body). curl prints each response's
+    header block in turn: a proxy's answer to CONNECT ("HTTP/1.1 200 Connection established") or a 100 Continue comes
+    before the real one, so the LAST block's status line and headers count; HTTP/2's status line ("HTTP/2 201") reads
+    as HTTP/1.1's. headers: a dict with lower-case names. body: what follows the blocks (b'' when -o sent the body to a
+    file). Status 0 when there is no status line to read."""
+    status, headers, m = 0, {}, HEAD.match(out)
+    while m:
+        lines = m.group(0).splitlines()
+        s = _STATUS.match(lines[0])
+        status, headers = (int(s.group(1)) if s else 0), {}
+        for line in lines[1:]:
+            name, colon, value = line.partition(b':')
+            if colon:
+                headers[name.strip().lower().decode('latin-1')] = value.strip().decode('latin-1')
+        out = out[m.end():]
+        m = HEAD.match(out)
+    return status, headers, out
+
+
+# 1.58.0 (GitHub #309, more from the reporter): their exit 43 came only through a VPN in TUN mode, and only after the
+# transfer was done: curl had printed the whole answer (and the -w text) and then failed, on closing the connection. So
+# an exit 43 whose output holds a whole answer is that answer (curl_exit), and Show details says so (http_notes).
+EXIT43_USED = 'curl exit 43 after a complete response, used'
+_NOTES, _NOTES_LOCK = [], threading.Lock()
+
+
+def note_http(what):
+    """Remember something about how this run's HTTP went, for Show details (http_notes). Each said once."""
+    with _NOTES_LOCK:
+        if what not in _NOTES:
+            _NOTES.append(what)
+
+
+def http_notes():
+    with _NOTES_LOCK:
+        return list(_NOTES)
+
+
+def complete_response(out, body_file=None):
+    """Whether curl's output from a run with ANSWER_ARGS holds a whole answer: a final status line and its headers to
+    their blank line, and all of the body. The body is what follows the headers on standard output, or body_file's
+    contents when -o sent it to a file (os.devnull: the body was not wanted, the headers are enough). All of it: as
+    long as its Content-Length says; without one, a body that parses as JSON (a chunked answer, decoded by curl), or
+    none at all for a 204 or 304."""
+    status, headers, body = parse_response(out)
+    if not 200 <= status <= 599 or not HEAD.search(out):
+        return False
+    if body_file is not None:
+        if os.path.normcase(str(body_file)) == os.path.normcase(os.devnull):
+            return True
+        try:
+            with open(body_file, 'rb') as f:
+                body = f.read()
+        except OSError:
+            return False
+    length = headers.get('content-length', '').strip()
+    if length:
+        return length.isdigit() and int(length) == len(body)
+    if not body:
+        return status in (204, 304)
+    try:
+        json.loads(body)
+    except ValueError:
+        return False
+    return True
+
+
+def curl_exit(returncode, out, cmd=(), cwd=None):
+    """curl's exit code as the callers go by: 0 for an exit 43 after a complete response (complete_response), which is
+    used as it is and noted for Show details (EXIT43_USED); any other code as it is. cmd: curl's command line, whose
+    -o names the body's file (none, or -o -: standard output); cwd: the folder curl ran in, for a relative -o."""
+    if returncode != 43:
+        return returncode
+    cmd = [str(a) for a in cmd]
+    where = [i for i, a in enumerate(cmd[:-1]) if a in ('-o', '--output')]
+    body_file = cmd[where[-1] + 1] if where else '-'
+    body_file = None if body_file == '-' else os.path.join(cwd, body_file) if cwd else body_file
+    if complete_response(out, body_file):
+        note_http(EXIT43_USED)
+        return 0
+    return returncode
 
 
 # What Show details may say about curl's own words: no address, host name (but GarlicSaves'), user name or token.
@@ -244,10 +401,10 @@ class SignInError(GarlicError):
     doesn't understand) or cancelled. status: the HTTP status of the answer it stopped at, if any. Its text is these two
     only, never GarlicSaves' words, which could quote a key. detail: for unreachable and tls_revocation_check, what
     curl did (Garlic.diagnose: its exit code and scrubbed words, which curl, whether a proxy was used), for Show
-    details; never in the text."""
+    details; never in the text. wait: for rate_limited, the seconds GarlicSaves' Retry-After asked for, when it gave one."""
 
-    def __init__(self, code, status=None, detail=None):
-        self.code, self.status, self.detail = code, status, detail
+    def __init__(self, code, status=None, detail=None, wait=None):
+        self.code, self.status, self.detail, self.wait = code, status, detail, wait
         super().__init__('GarlicSaves sign-in: %s%s' % (code, ' (HTTP %d)' % status if status is not None else ''))
 
 
@@ -390,10 +547,23 @@ DOWN_TRIES = 4      # tries in a row of a job's request (_submit), status check 
                     # get a 5xx, or no answer at all, before Unavailable or NetworkError ends it
 
 
-def retry_after(value):
-    """The seconds a Retry-After header asks for (its number-of-seconds form), or None."""
+def retry_after(value, dates=False, now=None):
+    """The seconds a Retry-After header asks for (its number-of-seconds form), or None. dates: its HTTP-date form too
+    (seconds from now, `now` a time.time(), 0 for a date already past), as the sign-in reads it (1.59.0)."""
     v = (value or '').strip()
-    return int(v) if re.fullmatch(r'[0-9]{1,7}', v) else None
+    if re.fullmatch(r'[0-9]{1,7}', v):
+        return int(v)
+    if not dates or not v or len(v) > 64:
+        return None
+    try:
+        t = email.utils.parsedate_to_datetime(v)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if t is None:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return max(0, math.ceil(t.timestamp() - (time.time() if now is None else now)))
 
 
 def _json_object(body):
@@ -432,6 +602,34 @@ def _credentials(ans, status):
     if not valid_key(key) or not isinstance(inst, str) or not INSTALL_RE.fullmatch(inst):
         raise SignInError('bad_answer', status)
     return {'worker_key': key, 'installation_id': inst, 'username': clean_username(ans.get('username'))}
+
+
+def _iso_time(v):
+    """An ISO 8601 date and time from GarlicSaves as a time.time() value; None for null; False when it isn't one."""
+    if v is None:
+        return None
+    if not isinstance(v, str) or not 0 < len(v) <= 64:
+        return False
+    try:
+        t = datetime.fromisoformat(v.strip().replace('Z', '+00:00').replace('z', '+00:00'))
+    except ValueError:
+        return False
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def parse_account(ans, now=None):
+    """GET /api/v1/account's answer, read as GarlicTransfer reads it (electron/priority_queue.cjs, parseAccount and
+    membership): {'username', 'priority'}, priority True only while the account has GarlicSaves Priority (its "supporter"
+    true, and its "supporter_until" null or still to come). None when the answer isn't one Save Garage understands (no
+    username, "supporter" not true or false, a "supporter_until" that isn't a date): then nothing is said, never guessed."""
+    if not isinstance(ans, dict):
+        return None
+    name = clean_username(ans.get('username'))
+    until = _iso_time(ans.get('supporter_until'))
+    if not name or not isinstance(ans.get('supporter'), bool) or until is False:
+        return None
+    now = time.time() if now is None else now
+    return {'username': name, 'priority': ans['supporter'] and (until is None or until > now)}
 
 
 class Derivation:
@@ -823,12 +1021,11 @@ class Garlic:
         src = next((n for n in (scheme + '_proxy', scheme.upper() + '_PROXY') if os.environ.get(n)), scheme + '_proxy') if v else None
         return (v, src) if with_source else v
 
-    HEAD = re.compile(rb'HTTP/[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n')    # a response's status line and headers
-
     def _curl(self, args, timeout=320, key=True, data=None, stall=None, cwd=None):
         """Run curl. Returns (HTTP status, headers, body), the headers a dict with lower-case names. curl prints each
         response's headers (-D -; a proxy's CONNECT answer or a 100 Continue comes before the real one), then the body
-        unless -o sends it to a file, then the status (-w). Without -f an HTTP error comes back like any other answer.
+        unless -o sends it to a file; the status is the last header block's (parse_response; never -w, GitHub #309).
+        Without -f an HTTP error comes back like any other answer.
         The worker key (sent unless key is False: the sign-in's own requests) and a request body (data) go to curl on its
         standard input (-K -), never on its command line, which other users of the computer can read; -q keeps a
         ~/.curlrc out. Without a key NotSignedIn is raised before anything is sent. A curl failure raises
@@ -844,8 +1041,8 @@ class Garlic:
                 conf.append('header = "%s: %s"' % (INSTALL_HEADER, self.install_id))
         if data is not None:
             conf.append('data-raw = "%s"' % data.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n'))
-        cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', str(timeout if stall else timeout - 10), '-D', '-',
-               '-w', r'\n%{http_code}', '-K', '-', '-A', self.user_agent]
+        cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', str(timeout if stall else timeout - 10)] + list(
+               ANSWER_ARGS) + ['-K', '-', '-A', self.user_agent]
         if stall:
             cmd += ['--connect-timeout', str(min(self.CONNECT_TIMEOUT, timeout)), '--speed-limit', '1', '--speed-time', str(int(stall))]
         if self.proxy:
@@ -856,27 +1053,12 @@ class Garlic:
                                timeout=timeout + 5, env=curl_env(), creationflags=NOWIN, **({'cwd': cwd} if cwd else {}))
         except subprocess.TimeoutExpired:
             raise NetworkError('network: no answer in %g s' % timeout, stderr='no answer in %g s' % timeout) from None
-        if r.returncode != 0:
+        rc = curl_exit(r.returncode, r.stdout, cmd, cwd)
+        if rc != 0:
             err = r.stderr.decode('utf-8', 'replace').strip()
             err = (err.replace(k, '<worker key>') if k else err)[:400]
-            raise NetworkError('network: ' + err[:200], r.returncode, err)
-        out, _, code = r.stdout.rpartition(b'\n')
-        headers, out = self._parse_headers(out)
-        return (int(code) if code.strip().isdigit() else 0), headers, out
-
-    @classmethod
-    def _parse_headers(cls, out):
-        """The last response's headers as a dict with lower-case names, and the body after them. out is curl's -D -
-        output: one or more header blocks (a proxy CONNECT answer or a 100 Continue may come first) then the body."""
-        headers, m = {}, cls.HEAD.match(out)
-        while m:                                # the last response's headers count
-            headers = {}
-            for line in m.group(0).splitlines()[1:]:
-                name, colon, value = line.partition(b':')
-                if colon:
-                    headers[name.strip().lower().decode('latin-1')] = value.strip().decode('latin-1')
-            out = out[m.end():]; m = cls.HEAD.match(out)
-        return headers, out
+            raise NetworkError('network: ' + err[:200], rc, err)
+        return parse_response(r.stdout)
 
     def _refusal(self, status, headers, body):
         """Raise the GarlicRefused an answer stands for: RateLimited (429, which also starts limited()), KeyDisabled (401,
@@ -928,20 +1110,19 @@ class Garlic:
         Windows couldn't check the certificate's revocation (revocation_failure), so the page can say tls_revocation_check."""
         self.tls_revocation = False
         try:
-            cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', '10', '-o', os.devnull, '-D', '-', '-w', r'\n%{http_code}',
-                                                                      '-A', self.user_agent]
+            cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-m', '10', '-o', os.devnull] + list(
+                   ANSWER_ARGS) + ['-A', self.user_agent]
             if self.proxy:
                 cmd += ['-x', self.proxy]
-            r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, env=curl_env(), creationflags=NOWIN)
+            cmd += [self.server + '/']
+            r = subprocess.run(cmd, capture_output=True, timeout=15, env=curl_env(), creationflags=NOWIN)
         except Exception:
             return False
-        if r.returncode != 0:
+        if curl_exit(r.returncode, r.stdout, cmd) != 0:
             self.tls_revocation = revocation_failure(r.returncode, (r.stderr or b'').decode('utf-8', 'replace'))
             return False
-        out, _, code = r.stdout.rpartition(b'\n')
-        status = int(code.strip()) if code.strip().isdigit() else 0
+        status, headers, _body = parse_response(r.stdout)
         if status == 429:
-            headers, _body = self._parse_headers(out)
             self._note_limit(retry_after(headers.get('retry-after')))
             return True
         return status == 200
@@ -1424,15 +1605,68 @@ class Garlic:
         err = (getattr(e, 'stderr', '') or '').strip()
         if err:
             lines.append('curl said: ' + ' / '.join(x.strip() for x in err.splitlines() if x.strip()))
+        if isinstance(e, NetworkError) and e.exit == 43:    # 1.58.0: which of its arguments curl turned down
+            lines.append('curl refused: ' + self.rejected_argument())
         ver = self.curl_version()
         lines.append('curl: %s (%s)' % (self.curl, ver or 'curl --version gave nothing'))
+        lines += ['http: ' + n for n in http_notes()]     # 1.58.0: how earlier requests went (EXIT43_USED)
         said = scrub_net('\n'.join(x[:300] for x in lines), (self.key,) + tuple(secrets))
         if self.proxy:                          # never the proxy's address, which can hold a user name and password
             scheme = self.proxy.split('://', 1)[0].lower() if '://' in self.proxy else 'http'
             how = 'yes, %s, from %s' % (re.sub(r'[^a-z0-9]', '', scheme)[:10] or '?', self.proxy_from or 'the environment')
         else:
             how = 'none' + (', ALL_PROXY is set (curl uses it)' if os.environ.get('ALL_PROXY') or os.environ.get('all_proxy') else '')
+        bad = proxy_env_problems()                  # 1.58.0: the variables curl would read itself, by name only
+        if bad:
+            how += '; ' + ', '.join('%s %s' % (n, 'cleaned for curl' if v else 'unusable, left out for curl') for n, v in sorted(bad.items()))
         return said + '\nproxy: ' + how
+
+    def rejected_argument(self):
+        """Which of the sign-in's arguments curl turns down with exit 43 (a libcurl function was given a bad argument),
+        found by running curl again with them added one at a time to a GET of GarlicSaves' home page (the request
+        reachable() makes; the request body goes to '/', never to a device endpoint): curl itself with its
+        environment (and the revocation option every curl here has, revoke_args), the User-Agent, the proxy (-x), the
+        output options, the request's headers and body (-K). The first that brings exit 43 back is named, never its value; asked once per curl, User-Agent and
+        proxy. 1.58.0, Discord #support: a 1.57.0 sign-in still failed with exit 43 and nothing said which argument."""
+        key = (self.curl, self.user_agent, self.proxy)
+        if getattr(self, '_rejected', (None,))[0] == key:
+            return self._rejected[1]
+        url = self.server + '/'
+        rv = ' '.join(revoke_args(self.curl))
+        stages = [('curl itself, before any option of Save Garage\'s%s' % (' but %s, which every request has' % rv if rv else ''), [], None),
+                  ('the User-Agent (-A)', ['-A', self.user_agent], None)]
+        if self.proxy:
+            stages.append(('the proxy (-x; where it is set: the proxy line below)', ['-x', self.proxy], None))
+        stages += [('the output options (-D)', list(ANSWER_ARGS), None),
+                   ('the request headers (-X, -H)', ['-X', 'POST', '-H', 'Content-Type: application/json', '-H', 'Accept: application/json'], None),
+                   ('the request body (-K)', ['-K', '-'], 'data-raw = "%s"\n' % json.dumps({'name': DEVICE_NAME}).replace('"', '\\"'))]
+        args, conf, said = [], None, None
+        for i, (what, more, c) in enumerate(stages):
+            if i and not more:
+                continue
+            args, conf = args + more, c or conf
+            if self._exit(args, url, conf) == 43:
+                said = what
+                if i == 0:                              # curl alone: is it a proxy variable it reads itself?
+                    names = [n for n in PROXY_VARS if os.environ.get(n)]
+                    env = dict(curl_env() or os.environ)
+                    for n in names:
+                        env.pop(n, None)
+                    if names and self._exit(args, url, conf, env) != 43:
+                        said = 'a proxy variable curl reads itself (%s)' % ', '.join(names)
+                break
+        said = said or 'none of the sign-in\'s arguments alone (exit 43 did not come back when they were tried again)'
+        self._rejected = (key, said)
+        return said
+
+    def _exit(self, args, url, conf=None, env=None):
+        """curl's exit code for one rejected_argument() try (None when it couldn't run or didn't end)."""
+        cmd = [self.curl, '-q', '-sS'] + revoke_args(self.curl) + ['-o', os.devnull, '-m', '8', '--connect-timeout', '5'] + args + [url]
+        try:
+            return subprocess.run(cmd, input=(conf or '').encode('utf-8'), capture_output=True, timeout=12,
+                                  env=env if env is not None else curl_env(), creationflags=NOWIN).returncode
+        except (subprocess.SubprocessError, OSError):
+            return None
 
     def _device(self, path, obj):
         """POST obj as JSON to one of GarlicSaves' device endpoints, without the worker key. Returns (HTTP status,
@@ -1454,17 +1688,32 @@ class Garlic:
             ans = None
         return status, headers, ans if isinstance(ans, dict) else None
 
-    def sign_in(self, on_code, stop, name=DEVICE_NAME, limit=None, clock=time.monotonic):
+    def sign_in(self, on_code, stop, name=DEVICE_NAME, limit=None, clock=time.monotonic, on_wait=None):
         """Sign this installation in to GarlicSaves, as GarlicTransfer 0.4.0 does (electron/device_auth.cjs): ask for a
         code (POST /api/v1/device/code with the installation's name), hand it to on_code(user_code, verification_uri,
         seconds left) for the user to enter on GarlicSaves, then check (POST /api/v1/device/token) every
         max(SIGNIN_EVERY, interval) seconds until they approve it: authorization_pending (HTTP 202) waits on, HTTP 429
         slows down. Gives up after `limit` seconds (SIGNIN_LIMIT) or when the code expires, whichever is sooner.
         stop: a threading.Event that cancels it. Returns {'worker_key', 'installation_id', 'username'}, every field
-        checked; anything else raises SignInError. Of GarlicSaves' answers nothing but those fields is kept or shown."""
+        checked; anything else raises SignInError. Of GarlicSaves' answers nothing but those fields is kept or shown.
+        A 429 to the code request (1.59.0): a Retry-After of at most SIGNIN_RETRY_MAX seconds is waited out (on_wait(seconds)
+        is told first, for the countdown; stop cancels the wait) and the code asked for ONCE more; a longer one, none, or
+        a second 429 raises SignInError('rate_limited', 429, wait=its Retry-After or None)."""
         limit = SIGNIN_LIMIT if limit is None else limit
+        body = {'name': str(name)[:64]}
+        status, headers, ans = self._device(CODE_PATH, body)
+        if status == 429:
+            wait = retry_after(headers.get('retry-after'), dates=True)
+            if wait is None or wait > SIGNIN_RETRY_MAX:
+                raise SignInError('rate_limited', status, wait=wait)
+            if on_wait is not None:
+                on_wait(wait)
+            if stop.wait(wait):
+                raise SignInError('cancelled')
+            status, headers, ans = self._device(CODE_PATH, body)          # the one try again, never more
+            if status == 429:
+                raise SignInError('rate_limited', status, wait=retry_after(headers.get('retry-after'), dates=True))
         start = clock()
-        status, headers, ans = self._device('/api/v1/device/code', {'name': str(name)[:64]})
         if not 200 <= status < 300:
             raise SignInError('rate_limited' if status == 429 else 'unavailable' if status >= 500 else 'bad_answer', status)
         a = ans or {}
@@ -1511,6 +1760,25 @@ class Garlic:
             if word in DENIED or status == 403 and ans is not None:
                 raise SignInError('refused', status)
             raise SignInError('bad_answer', status)
+
+    def account(self, now=None):
+        """The signed-in account (1.59.0): GET /api/v1/account with the worker key and the installation ID, as
+        GarlicSaves' own GarlicTransfer asks for it. Returns parse_account()'s {'username', 'priority'}, or None for any
+        answer but a 200 Save Garage understands, or none at all. Read only: it changes nothing at GarlicSaves, and its
+        answer never marks the key refused (refused()), never starts a rate limit and never counts in health: a check of
+        the account isn't a job. NotSignedIn without a key."""
+        try:
+            status, _headers, body = self._curl(['-H', 'Accept: application/json', self.server + ACCOUNT_PATH], timeout=30)
+        except NotSignedIn:
+            raise
+        except (GarlicError, subprocess.SubprocessError, OSError):
+            return None
+        if status != 200 or len(body) > 65536:
+            return None
+        try:
+            return parse_account(json.loads(body), now)
+        except ValueError:
+            return None
 
     # ---- transfer key derivation ----
     # GarlicSaves hands its queued jobs to worker consoles oldest first, and has no way to call a job off. So a second

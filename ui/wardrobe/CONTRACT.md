@@ -99,9 +99,9 @@ version query (`new URL(import.meta.url).search`).
 | `lastCheck()` | the page's last `/api/outfit-editor/check` result for the open save, or null |
 | `outfitSlots(who)` | the save's outfit slots, after `outfitEditor()`: `[{slot, number, listed, name, empty, pieces, free, edited, staged}]` (number as the Outfit editor counts them; name the game's outfit name or ''; free: a new outfit may go there (app.js oeFree); edited: changed in the edits; staged: 'add', 'replace', 'clear' when Saved outfits stages something there, else null); [] without a save |
 | `lost(quality)` | a 3D view's WebGL context was lost at that quality: the page's rule (ui/quality3d.js: Simple from now on, the note under the views); answers whether to make the view again (false when it was Simple already). The viewer calls this instead of `window.SGQuality3D` |
-| `charLooks()` | what Character looks (engine/charlooks.py, read with `GET /api/items`) offers: `{experimental, who: {lucia, jason: {now: 'own'\|'mixed'\|'preset'\|null, nowName, problem, picked: {preset, parts}\|{restore}\|null, presets: [{id, name, about, src, pieces, outfit, confirmed}]}}}` (confirmed: a look written as working saves hold it, charlooks.py CW), or null before the save is read (wardrobeux-157) |
+| `charLooks()` | what Character looks (engine/charlooks.py, read with `GET /api/items`) offers: `{experimental, who: {lucia, jason: {now: 'own'\|'mixed'\|'preset'\|null, nowName, problem, picked: {preset, parts}\|{restore}\|null, presets: [{id, name, about, src, pieces, outfit, confirmed, tested, players, gen, kind, faceOnly, model}]}}}` (tested: proven on a console, charlooks.PROVEN (testedbadge-159); players: reported working by players, charlooks.PLAYER_CONFIRMED, "Confirmed by players" (npcswap-159); confirmed: a look written as working saves hold it, charlooks.py CW; gen: generated from the game's ped data, never tried in the game; kind: 'cast' or 'people', one face of a model of many people, face and hair only; faceOnly: a story character whose skin in the game's data is the player's own, face and hair only too (playaswrite-158); in Character looks' order: confirmed, story characters, other people, each A to Z), or null before the save is read (wardrobeux-157; gen, kind, model npcall-158) |
 | `useCharLook(who, id)` | stages that Character look for the character (`id` a preset id), or takes the pick back (`id` null), through Character looks' own handler (app.js onCharLooks: the Experimental gate, the kept copy of the own look, the toast); answers false for a bad `who` |
-| `goTo(place, who)` | the classic page for the rest, the editor closing as the page moves: 'charlooks' (Barber & salon, Character looks), 'modelswap' (Tools & hair, Character glitches) or 'experimental' (the Experimental options switch) |
+| `goTo(place, who)` | the classic page for the rest, the editor closing as the page moves: 'charlooks' (the NPC swap section, from 1.59.0; Barber & salon's Character looks before), 'modelswap' (NPC swap's Advanced part, the player model swap) or 'experimental' (the Experimental options switch) |
 | `close()` | turns the preview off and redraws |
 
 Lane H may add members (documented here first); nobody removes one while a module uses it.
@@ -189,7 +189,7 @@ Names are `area:verb`. Payloads are plain objects; ids are 8-hex garment ids; `w
 | `outfit:change` | store | `{who, outfit, label, canUndo, canRedo}` | viewer (dress), builder (strip, check), browse (worn marks), index (Undo/Redo) |
 | `item:try` | browse, looks | `{id, who}` | builder (applies `wear`) |
 | `item:preview` / `item:preview-end` | browse | `{id, who}` / `{id}` | viewer |
-| `item:fav` | browse | `{id, on}` | looks |
+| `item:fav` | browse (also builder, looks: 1.58.0) | `{id, on, who?, from?}` | looks, browse, builder |
 | `item:select` | builder | `{id}` or `{id: null}` | viewer (highlight), browse (reveal) |
 | `viewer:pick` | viewer | `{id, slot}` | builder (select the chip) |
 | `viewer:ready` | viewer | `{who}` | index, lighting |
@@ -363,8 +363,11 @@ What the shell draws and does:
   `<dialog>` in the footer region): Lucia or Jason to dress (`ctx.setWho`), the Experimental warning (keep a backup),
   and for each character the Character looks `host.charLooks()` lists (Vicki, Mandy...) with "Use this look" or
   "Remove pick" (`host.useCharLook`, disabled while Experimental options are off, with a button to that switch), then
-  "Open Character looks" and "Player model swap" (`host.goTo`). The 3D view keeps the character's own look; the sheet
-  says so. A page redraw (a pick redraws it) shows an open dialog as a modal again (`update()`).
+  "Open NPC swap" and "Player model swap" (`host.goTo`). The 3D view keeps the character's own look; the sheet
+  says so. A page redraw (a pick redraws it) shows an open dialog as a modal again (`update()`). With more than 24
+  looks (npcall-158: the game's other people) the sheet has a search on the name (and model name), group headings
+  (Confirmed by working saves, Story characters, Other people) and "Show more" per character, 24 at a time; a picked
+  look always shows. Generated looks say "Not tested yet"; a 'people' look says it is face and hair only.
 - The splitter between the stage and Browse (desktop, compact): drag it or use the arrow keys, Home and End on it
   (`role="separator"`); a double click goes back to the default. Kept in `ctx.prefs` 'browseW' (px), Browse never under
   300 px and the stage never under 360 px. The Wearing region is in `section.wdx-wearbox` (named
@@ -669,6 +672,16 @@ breaks a caller.
   nw3Reveal keeps the bar under the page's sticky section bar; ui/app.js clPromo, the same entry at the top of Clothing &
   style and the Barber. `SHORTCUTS` gains "[  ]" (Change its colour), the hint line's keys where it isn't drawn. Lanes D
   and E's files were edited in this pass (browse.js/css, builder.css). Words: dev_scratch/i18n/delta_157_wardrobeux.py.
+
+- Contract 1, favpieces-158 (favourite pieces, Discord feature thread 1580873289234911302; additions only): looks
+  `favourites(kind = 'item', who)` (the character's favourite pieces, newest first; 'look': the favourite looks' ids);
+  `favourite(kind, id, on, who)` and `isFavourite(kind, id, who)` take the character (the current one by default; a piece
+  both can wear is favoured per character). The stored item is `{id, who, at}` in `sg-wdx-favs` (v 1), the same record
+  the classic Outfit editor's hearts use through ui/favpieces.js (window.SGFavPieces, also the favourites file:
+  exportText, importText). `item:fav` may carry `who` and `from` (the module that already kept it; looks.js ignores
+  its own), and is emitted by builder (the heart on a Wearing chip and on the selected piece) and by looks (the rail's
+  pieces, an import with `id` ''), so every heart and Browse's Favourites chip (the browse slice's `fav`) stay in step.
+  Words: dev_scratch/i18n/delta_158_favpieces.py.
 
 ## 16. Switch-over plan (later; not done in the preview)
 

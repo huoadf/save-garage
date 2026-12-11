@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, quote, unquote
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import money, garlic, savedit, updater, slotreuse, savetimes, gtatitles, drafts
+import money, garlic, garlicstats, savedit, updater, slotreuse, savetimes, gtatitles, drafts, slotnotes
 import poolrouting
 import winpath
 import saveline
@@ -44,7 +44,7 @@ elif os.name == 'nt':
     GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
-VERSION = '1.57.0'
+VERSION = '1.59.0'
 # the 3D models' grant (engine/assetgrant.py, 1.57.0): asked of savegarage.dev's relay when the page first wants them
 ASSET_GRANTS = assetgrant.Grants(version=VERSION)
 # The ports the PS5's Data Transfer is offered when it pairs and when a save is sent back: TCP 1004 (control), TCP 1005
@@ -169,6 +169,9 @@ ACCOUNT = {'signin': stored_signin(CFG)}                     # the stored sign-i
 G = garlic.Garlic(CFG.get('serverUrl'), DEV_KEY or (ACCOUNT['signin'] or {}).get('key'), CFG.get('proxy'),
                   install_id=None if DEV_KEY else (ACCOUNT['signin'] or {}).get('installation'))
 G.user_agent = garlic.user_agent(VERSION)                   # GitHub #190: Save Garage's own, not curl's
+# 1.59.0: GarlicSaves' public stats for the page's waiting lines and GarlicSaves problem cards (GET /api/garlic/stats),
+# asked through G's curl, cached and backed off (engine/garlicstats.py); never asked by a job
+GARLIC_STATS = garlicstats.Stats(lambda: G)
 
 # GitHub #253, waiting in GarlicSaves' queue: when GarlicSaves is overloaded, a key request, a decrypt or an encrypt keeps
 # its place in GarlicSaves' queue (the same job, checked until it is done) instead of failing after a few seconds, and a
@@ -1414,6 +1417,71 @@ def tool_os_fail(text):
     return None
 
 
+# 1.59.0 (GitHub #333, jamjam915, 1.58.0, Windows, PS5): Send back ended with upload_failed, "process ended", and the card
+# blamed the network (a cable, not a guest Wi-Fi), but the log said the send tool itself had stopped while it waited for
+# the PS5: "[dt] Traceback ... PermissionError: [Errno 13] Permission denied". Nothing had been sent. The tool hadn't
+# printed anything since its prompt, so it ended in its setup: a listener on TCP 1005 or 1004 (bind or listen), before
+# "[tcp] source listening". The traceback's frames, which would have said which, were left out of the log. Now:
+# - dt_source says what a setup step that failed was refused (SETUP_TAG: the operation, the port or the file, the errno and
+#   the Windows error), and a whole traceback of the tool goes into the job's log, frames too;
+# - a refusal (EACCES, EPERM, WinError 5 or 10013, Winsock's WSAEACCES: a port Windows reserved for Hyper-V, WSL or
+#   Docker, a port another program holds for itself, an antivirus) ends the send with send_permission, not
+#   upload_failed: its card says nothing was sent, what was refused, and the steps for that.
+DT_SETUP = '[setup] '                           # dt_source.SETUP_TAG
+DENIED_WINERROR = {5, 10013}                     # ERROR_ACCESS_DENIED, WSAEACCES
+SEND_DENIED = re.compile(r'\bPermissionError\b|\[Errno (?:%s)\]|\[WinError (?:5|10013)\]'
+                         % '|'.join(map(str, sorted(DENIED_ERRNO))))
+DT_PROMPT = re.compile(r'^(?:\[dt\] )+')
+DT_ROLES = {'command': 'the command port', 'data': 'the data port', 'discovery': 'the search port', 'log': 'its log file'}
+
+
+def send_denied(line):
+    """What a line of the send tool (dt_source) says it was refused, as {'kind': 'port', 'file' or 'unknown', 'op', 'port',
+    'proto', 'role', 'path' (scrubbed), 'errno', 'winerror', 'message'} (the keys it knows), or None for any other line:
+    its SETUP_TAG line for a setup step a refusal ended, or an error line with a refusal in it (a traceback's last line,
+    a session that ended on a file it couldn't open). Its prompt ("[dt] ", from its console thread, on a pipe) can come
+    first on the line: it is no part of it."""
+    line = DT_PROMPT.sub('', line.strip())
+    if line.startswith(DT_SETUP):
+        try:
+            got = json.loads(line[len(DT_SETUP):])
+        except ValueError:
+            return None
+        if not isinstance(got, dict):
+            return None
+        refused = got.get('errno') in DENIED_ERRNO or got.get('winerror') in DENIED_WINERROR or got.get('type') == 'PermissionError'
+        if not refused:
+            return None
+        out = {k: got[k] for k in ('op', 'role', 'proto', 'errno', 'winerror') if isinstance(got.get(k), (str, int))}
+        if isinstance(got.get('port'), int):
+            out['port'] = got['port']
+        if isinstance(got.get('path'), str) and got['path']:
+            out['path'] = scrub(got['path'])[:200]
+        if isinstance(got.get('message'), str):
+            out['message'] = scrub(got['message'])[:160]
+        out['kind'] = 'file' if 'path' in out else 'port' if 'port' in out else 'unknown'
+        return out
+    if not SEND_DENIED.search(line):
+        return None
+    names = _tool_names(line)
+    m = re.search(r'\[(Errno|WinError) (\d+)\]', line)
+    out = {'kind': 'file', 'op': 'open', 'path': scrub(names[-1])[:200]} if names else {'kind': 'unknown'}
+    if m:
+        out['errno' if m[1] == 'Errno' else 'winerror'] = int(m[2])
+    return out
+
+
+def denied_words(d):
+    """A send_denied record in words, for the job's log and the error's detail."""
+    what = ('port %s %d (%s)' % (d.get('proto', 'tcp').upper(), d['port'], DT_ROLES.get(d.get('role'), d.get('role') or 'a port'))
+            if d['kind'] == 'port' else 'file %s' % d['path'] if d['kind'] == 'file' else 'something it needed (the error did not say what)')
+    op = d.get('op')
+    code = ', '.join(x for x in ('[Errno %d]' % d['errno'] if 'errno' in d else '',
+                                 '[WinError %d]' % d['winerror'] if 'winerror' in d else '') if x)
+    return '%s%s%s%s' % ('%s refused on ' % op if op else 'refused: ', what, (': ' + code) if code else '',
+                         (' ' + d['message']) if d.get('message') else '')
+
+
 def write_whole(path, data, sync=False):
     """Write a file so it is either whole or not there: a temporary file next to it, then renamed over it. A write that
     fails (a full drive) leaves the earlier file, or none, never half of one. sync: on the disk itself before it is renamed
@@ -1739,7 +1807,7 @@ def job_failed_code(error):
 # clock_first): a Cancel, and the player's own steps or the save, which no service caused.
 CLOCK_KEEPS = ('cancelled', 'backup_clock', 'busy', 'not_signed_in', 'not_paired', 'no_console', 'no_session', 'no_change',
                'nothing_to_upload', 'no_gta_save', 'no_story_slot', 'no_pending_download', 'disk_full', 'data_folder_denied',
-               'data_path_missing')
+               'data_path_missing', 'send_permission')
 
 
 def start_job(kind, fn, slots=None):
@@ -1754,7 +1822,7 @@ def start_job(kind, fn, slots=None):
                    wait=None, log=[], slotFile=None, slotFiles=list(slots) if slots else None, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
                    skipped=None, saved=None,
                    started=time.time(), stageSince=time.time(), timings=[], startedMono=time.monotonic(), queueWait=None,
-                   ps5=None, activeMono=time.monotonic())
+                   ps5=None, ps5Answer=None, activeMono=time.monotonic())
         JOB.pop('worker', None)                 # what the user's own PS5 did, only once it did something (own_did)
         JOB.pop('keyNote', None)                # a send-back that skipped the line for the other key sources
         CANCEL.clear()
@@ -1787,6 +1855,8 @@ def start_job(kind, fn, slots=None):
             error.update({k: info[k] for k in ('size', 'limit') if isinstance(info.get(k), int)})
         if code == 'data_path_missing' and info:  # the folder that wasn't there and how long its path was (path_fail)
             error.update({k: info[k] for k in PATH_INFO if k in info})
+        if code == 'send_permission' and info and isinstance(info.get('refused'), dict):   # what the send tool was refused (#333)
+            error['refused'] = {k: v for k, v in info['refused'].items() if k in ('kind', 'op', 'port', 'proto', 'role', 'path', 'errno', 'winerror')}
         if slot:                                # the save the refusal is about (Fail.slot)
             error['slot'] = str(slot)[:80]
         if part:                                # the part of the edit a save_bad_request was about, and what in it (savedit.named)
@@ -2010,30 +2080,40 @@ def run_tool(args, timeout=120):
 # user approves it on GarlicSaves), done or error (with the reason and HTTP status). Each run has a number, so a run that
 # was cancelled or replaced changes nothing when it ends.
 # detail: for an unreachable GarlicSaves, what curl did (garlic.Garlic.diagnose, scrubbed), for Show details (GitHub #190).
+# 1.59.0: status cooling while a 429 to the code request is waited out (garlic.Garlic.sign_in: once, a Retry-After of at
+# most garlic.SIGNIN_RETRY_MAX s), until: then when that wait ends. retryAt: after a sign-in GarlicSaves rate-limited,
+# the time.monotonic() before which Sign in asks GarlicSaves for nothing (its Retry-After, else SIGNIN_RATE_GUARD): a
+# press GarlicSaves turns away counts against this network's allowance, and can keep the limit on.
 SIGNIN = {'run': 0, 'status': 'idle', 'code': None, 'link': None, 'until': None, 'error': None, 'http': None, 'detail': None,
-          'stop': None}
+          'stop': None, 'retryAt': None}
+SIGNIN_RATE_GUARD = 60
 # the jobs that go through GarlicSaves (the key relay, decrypt, encrypt): refused with not_signed_in without a key
 NEEDS_SIGNIN = ('/api/pair', '/api/download', '/api/retry-decrypt', '/api/patch', '/api/patch-many', '/api/upload', '/api/cloud-fix',
                 '/api/decrypt-slot', '/api/send-prep')
 
 
 def signin_start():
-    """Start signing in to GarlicSaves, unless a sign-in is already under way."""
+    """Start signing in to GarlicSaves, unless a sign-in is already under way, or GarlicSaves rate-limited the last one
+    and its wait isn't over (retryAt): then nothing is asked of GarlicSaves, and the page keeps its card and countdown.
+    Only the user's own press of Sign in comes here (POST /api/signin): no timer, retry or page load asks for a code."""
     with LOCK:
-        if SIGNIN['status'] in ('starting', 'waiting'):
+        if SIGNIN['status'] in ('starting', 'waiting', 'cooling'):
+            return
+        if SIGNIN['status'] == 'error' and SIGNIN['retryAt'] and time.monotonic() < SIGNIN['retryAt']:
             return
         stop = threading.Event()
         SIGNIN.update(run=SIGNIN['run'] + 1, status='starting', code=None, link=None, until=None, error=None, http=None, detail=None,
-                      stop=stop)
+                      stop=stop, retryAt=None)
         run = SIGNIN['run']
     threading.Thread(target=signin_run, args=(run, stop), daemon=True).start()
 
 
-def signin_end(run, status, error=None, http=None, detail=None):
+def signin_end(run, status, error=None, http=None, detail=None, wait=None):
     with LOCK:
         if SIGNIN['run'] == run:
             SIGNIN.update(status=status, code=None, link=None, until=None, error=error, http=http,
-                          detail=scrub(detail)[:1200] if detail else None)
+                          detail=scrub(detail)[:1200] if detail else None,
+                          retryAt=time.monotonic() + (SIGNIN_RATE_GUARD if wait is None else wait) if error == 'rate_limited' else None)
 
 
 def signin_run(run, stop):
@@ -2044,13 +2124,18 @@ def signin_run(run, stop):
         with LOCK:
             if mine():
                 SIGNIN.update(status='waiting', code=code, link=link, until=time.monotonic() + seconds)
+
+    def on_wait(seconds):                       # a 429 to the code request, waited out once (garlic.SIGNIN_RETRY_MAX)
+        with LOCK:
+            if mine():
+                SIGNIN.update(status='cooling', code=None, link=None, until=time.monotonic() + seconds)
     try:
-        got = G.sign_in(on_code, stop)
+        got = G.sign_in(on_code, stop, on_wait=on_wait)
     except garlic.SignInError as e:             # the reason and the HTTP status only, never GarlicSaves' words
         if e.code == 'cancelled':
             signin_end(run, 'idle')
         else:
-            signin_end(run, 'error', e.code, e.status, e.detail)
+            signin_end(run, 'error', e.code, e.status, e.detail, e.wait)
             if e.detail:                        # in the terminal too: before 1.56.0 nothing showed there (GitHub #190)
                 print('GarlicSaves sign-in: %s\n%s' % (e.code, scrub(e.detail)), file=sys.stderr, flush=True)
         return
@@ -2066,6 +2151,7 @@ def signin_run(run, stop):
             signin_end(run, 'error', 'not_saved')
             return
         SIGNIN.update(status='done', code=None, link=None, until=None, error=None, http=None, detail=None)
+    account_check()                             # the account's name and Priority, for the Sign in step
 
 
 def keep_signin(got):
@@ -2079,34 +2165,91 @@ def keep_signin(got):
 
 def signin_cancel():
     with LOCK:
-        if SIGNIN['status'] in ('starting', 'waiting'):
+        if SIGNIN['status'] in ('starting', 'waiting', 'cooling'):
             SIGNIN['stop'].set()
             SIGNIN.update(run=SIGNIN['run'] + 1, status='idle', code=None, link=None, until=None, error=None, http=None, detail=None)
 
 
+def key_in_use():
+    """Whether something running needs the GarlicSaves sign-in right now: a task, or a save decrypting in the background."""
+    return JOB['status'] == 'running' or bool(DECRYPTS['workers'] or DECRYPTS['queue'])
+
+
 def sign_out():
-    """Forget the GarlicSaves sign-in on this computer: its entry in config.json and its key. Refused while a job runs,
-    which may still need the key."""
+    """Sign out of GarlicSaves on this computer (POST /api/signout, this computer only): forget the sign-in's entry in
+    config.json (the worker key, the installation ID GarlicSaves gave with it, the username) and what Save Garage knows
+    of that account (ACCOUNT_INFO), so the next sign-in can be another account. GarlicSaves documents no way to end an
+    installation's key from the app (garlicsaves.com/api/docs, 11 Dec 2026), so nothing is sent: the key is only
+    forgotten here. Save Garage's own install ID (installtoken.py, install-token.json) is not the account's and stays.
+    Refused with busy while a task or a background decrypt runs (key_in_use), which may still need the key."""
     with LOCK:
-        if JOB['status'] == 'running':
+        if key_in_use():
             raise Fail('busy')
         signin_cancel()
         save_config(remove=(SIGNED_IN,))
         ACCOUNT['signin'] = None
         G.set_signin(DEV_KEY, None)
         SIGNIN.update(status='idle', error=None, http=None, detail=None)
+        ACCOUNT_INFO.update(run=ACCOUNT_INFO['run'] + 1, info=None, at=None, busy=False)
+
+
+# 1.59.0: the signed-in account as GarlicSaves gives it (garlic.Garlic.account, GET /api/v1/account): its username and
+# whether it has Priority now, for the Sign in step. Asked by the engine, never by the page (no route of its own: the
+# demo answers the page from fixtures): at start-up (main, which sets live), after a sign-in, and when state.garlic is
+# read once what is known is ACCOUNT_EVERY old (ACCOUNT_RETRY after a check that got nothing). One check at a time; a
+# sign-out drops it.
+ACCOUNT_INFO = {'run': 0, 'info': None, 'at': None, 'busy': False, 'live': False}
+ACCOUNT_EVERY, ACCOUNT_RETRY = 6 * 3600, 15 * 60
+
+
+def account_check(force=True):
+    """Ask GarlicSaves about the signed-in account in the background, unless a check runs, there is no stored sign-in
+    (or a development key stands in), or (force False) the last one is recent."""
+    with LOCK:
+        a = ACCOUNT['signin']
+        if ACCOUNT_INFO['busy'] or not a or DEV_KEY or not G.key:
+            return
+        at = ACCOUNT_INFO['at']
+        if not force and at is not None and time.monotonic() - at < (ACCOUNT_EVERY if ACCOUNT_INFO['info'] else ACCOUNT_RETRY):
+            return
+        ACCOUNT_INFO.update(busy=True, at=time.monotonic())
+        run, key = ACCOUNT_INFO['run'], G.key
+
+    def go():
+        try:
+            info = G.account()
+        except Exception:
+            info = None
+        with LOCK:
+            if ACCOUNT_INFO['run'] != run:
+                return                          # signed out meanwhile: nothing of that account is kept
+            ACCOUNT_INFO['busy'] = False
+            if G.key == key:                    # still the key it asked with
+                ACCOUNT_INFO.update(info=info, at=time.monotonic())
+    threading.Thread(target=go, daemon=True).start()
 
 
 def garlic_state():
     """state.garlic for the page (docs/API.md): whether Save Garage is signed in to GarlicSaves, and how a sign-in is
     going. Never the key."""
     with LOCK:
-        a, s = ACCOUNT['signin'], dict(SIGNIN)
-    waiting = s['status'] == 'waiting'
-    return {'signedIn': bool(G.key), 'username': (a['username'] or None) if a and not DEV_KEY else None, 'stored': bool(a),
-            'devKey': bool(DEV_KEY), 'refused': G.refused(),
+        a, s, info = ACCOUNT['signin'], dict(SIGNIN), ACCOUNT_INFO['info']
+        in_use = key_in_use()
+    if ACCOUNT_INFO['live'] and a:
+        account_check(force=False)              # at most every ACCOUNT_EVERY (ACCOUNT_RETRY after a miss), in the background
+    waiting, cooling, now = s['status'] == 'waiting', s['status'] == 'cooling', time.monotonic()
+    mine = a and not DEV_KEY and not G.refused()
+    return {'signedIn': bool(G.key), 'username': (a['username'] or (info or {}).get('username') or None) if a and not DEV_KEY else None,
+            'stored': bool(a), 'devKey': bool(DEV_KEY), 'refused': G.refused(),
+            # 1.59.0: True only when GarlicSaves says the account has Priority now; None when it hasn't said (never guessed)
+            'priority': (info or {}).get('priority') if mine and info else None,
+            'inUse': in_use,                    # a task or a background decrypt needs the sign-in: Sign out waits for it
+            'here': bool(getattr(REQUEST, 'loopback', False)),   # Sign out works from this computer only
             'signin': {'status': s['status'], 'code': s['code'] if waiting else None, 'link': s['link'] if waiting else None,
-                       'expiresIn': max(0, math.ceil(s['until'] - time.monotonic())) if waiting and s['until'] else None,
+                       'expiresIn': max(0, math.ceil(s['until'] - now)) if waiting and s['until'] else None,
+                       'waitLeft': max(0, math.ceil(s['until'] - now)) if cooling and s['until'] else None,
+                       'retryIn': max(0, math.ceil(s['retryAt'] - now)) or None
+                       if s['status'] == 'error' and s['error'] == 'rate_limited' and s['retryAt'] else None,
                        'error': s['error'], 'http': s['http'], 'detail': s['detail'] if s['status'] == 'error' else None}}
 
 
@@ -2554,7 +2697,7 @@ def copy_problem(name, top):
     return None
 
 
-def load_slot(sess, name, enc_path, backend=None, progress=True):
+def load_slot(sess, name, enc_path, backend=None, progress=True, report=None):
     """Decrypt one save slot and read its balances. A damaged copy is asked for again, up to DECRYPT_TRIES decrypts in all;
     raises Unreadable when the slot still can't be read. A decrypt job that fails (garlic.JobFailed) is about this file
     only and isn't asked for again: Unreadable 'decrypt' at once, so the download goes on with the other slots. Refusals,
@@ -2566,11 +2709,20 @@ def load_slot(sess, name, enc_path, backend=None, progress=True):
     without asking again (Unreadable 'damaged', backup=True when it was Save Garage's backup service). A good copy of
     an empty slot (empty_copy()) is Unreadable 'empty' at once, without asking anyone again (1.53.0).
     progress: say in the running job's state which service has it (crypto_kw); False for a decrypt in the background
-    (request_decrypt), which isn't part of whatever job runs meanwhile."""
+    (request_decrypt), which isn't part of whatever job runs meanwhile. report (1.59.0, with progress False): hears
+    the same news for the page, and {'try': n, 'tries': DECRYPT_TRIES} as each try starts and {'stage': 'opening'}
+    once a copy is back and is being read (decrypt_note)."""
     dec_root = sess / 'dec'
     via = backend or W
+    def say(news):
+        if report is not None:
+            try:
+                report(news)
+            except Exception:                   # what the page hears must never change the decrypt's outcome
+                pass
     for n in range(1, DECRYPT_TRIES + 1):
         refused = []
+        say({'try': n, 'tries': DECRYPT_TRIES})
 
         def check(path, refused=refused):
             problem = copy_problem(name, Path(path))       # its extract_marker is there until decrypt_now is done
@@ -2580,7 +2732,8 @@ def load_slot(sess, name, enc_path, backend=None, progress=True):
         try:
             try:
                 top = Path(via.decrypt(str(enc_path), str(dec_root), on_status=lambda s: log('decrypt %s: %s' % (name, s)),
-                                       **(crypto_kw(name, 'decrypt', check=check, progress=progress) if via is W else {})))
+                                       **(crypto_kw(name, 'decrypt', check=check, progress=progress, report=report)
+                                          if via is W else {})))
             finally:
                 if progress:
                     crypto_end(name)
@@ -2590,6 +2743,7 @@ def load_slot(sess, name, enc_path, backend=None, progress=True):
             log('decrypt %s: the decrypt job failed (%s)' % (name, scrub(str(e))[:200]))
             raise Unreadable(name, 'decrypt', scrub(str(e))[:200])
         else:
+            say({'stage': 'opening'})
             problem = copy_problem(name, top)
             if not problem and empty_copy(name, top):
                 log('decrypt %s: the slot is empty, the game hasn\'t saved anything in it' % name)
@@ -2875,6 +3029,92 @@ def draft_store():
     return drafts.Store(DATA / 'drafts')
 
 
+_NOTE_STORES = {}
+
+
+def note_store():
+    """A save slot's own name and note (slotnotes.py, GitHub #306), kept in the data folder, never in the save."""
+    with LOCK:
+        return _NOTE_STORES.setdefault(str(DATA), slotnotes.Store(DATA))
+
+
+def download_owner(sess):
+    """The PS5 user whose saves a download holds: its lib/Saves/<user> folder with a GTA VI title in it, or the one its
+    download-entry.txt names when there are several. None when it can't tell."""
+    saves = sess / 'lib' / 'Saves'
+    try:
+        owners = sorted({p.parent.name for p in saves.glob('*/*') if p.name in GTA_TITLES and p.is_dir()})
+    except OSError:
+        return None
+    if len(owners) < 2:
+        return owners[0] if owners else None
+    try:
+        entry = int((sess / 'download-entry.txt').read_text('utf-8').strip())
+        db = sqlite3.connect((sess / 'lib' / 'Transfer-Metadata' / 'metadata.db').as_uri() + '?mode=ro', uri=True)
+        try:
+            row = db.execute('SELECT path FROM dir_entry_info_tbl WHERE id = ?', (entry,)).fetchone()
+        finally:
+            db.close()
+    except (OSError, ValueError, sqlite3.Error):
+        return None
+    parts = str(row[0]).strip('/').split('/') if row and row[0] else []
+    return parts[2] if len(parts) > 2 and parts[2] in owners else None
+
+
+def download_note_key(sess, slot, owner=None):
+    """A save of a download: its note's key (slotnotes.py) from the PS5 it came from (the download's consoles/<hostId>
+    folder), its user and the slot; a download whose user can't be told keys its notes to itself."""
+    orig = source_snapshot(Path(sess))
+    host = orig.parent.parent.name if orig.parent.name == 'sessions' else ''
+    if not re.fullmatch(r'[0-9a-fA-F]{12}', host):
+        host = (STATE.get('console') or {}).get('hostId') or ''
+    owner = owner or download_owner(orig)
+    if host and owner:
+        return slotnotes.key_for('ps5', host + '/' + owner, slot)
+    return slotnotes.key_for('ps5-download', (host + '/' if host else '') + str(orig.resolve() if not host else orig.name), slot)
+
+
+def file_note_key(folder, slot):
+    """A file opened on its own (decrypted-edits/<id>): the key it keeps (the download save it came from), else its own."""
+    return slotnotes.read_key_file(folder) or slotnotes.key_for('file', Path(folder).name, slot)
+
+
+def slot_note_key(slot):
+    """The note key of a save open now (state.slots[].noteKey). Called with LOCK held."""
+    if slot.get('noteKey'):                     # set where the save was read (the Xbox cloud transfer's)
+        return slot['noteKey']
+    sess = STATE.get('session')
+    if not sess:
+        return None
+    if STATE.get('localEdit'):
+        return file_note_key(sess, slot.get('inner') or slot.get('file'))
+    return download_note_key(sess, slot.get('inner') or slot.get('file'), (STATE.get('user') or {}).get('id'))
+
+
+def set_slot_note(body):
+    """POST /api/slot-note: keep a save's own name and note ({key, name, note}; both empty remove them), for a save open
+    now only (its state.slots[].noteKey), so a note never lands on a save the page doesn't show. Kept on this computer,
+    never written into the save. {'ok', 'key', 'note': {'name', 'note'} or None}."""
+    if not isinstance(body, dict) or not isinstance(body.get('key'), str):
+        raise Fail('bad_request')
+    with LOCK:
+        open_now = set()
+        for sl in STATE.get('slots') or []:
+            try:
+                open_now.add(slot_note_key(sl))
+            except (OSError, ValueError):
+                pass
+    if body['key'] not in open_now:
+        raise Fail('selection_changed')
+    try:
+        kept = note_store().put(body['key'], body.get('name'), body.get('note'))
+    except slotnotes.NoteError as e:
+        raise Fail('bad_request', str(e))
+    except OSError as e:
+        raise os_fail(e) or Fail('internal', repr(e))
+    return {'ok': True, 'key': body['key'], 'note': kept}
+
+
 def draft_keys():
     """The draftKeys of the saves open now: the only drafts the page may read or write."""
     with LOCK:
@@ -2906,7 +3146,7 @@ MM_BASE = {}
 
 
 def mm_base_words(slot):
-    """MY MODS: every car's part words in the downloads made before My Mods first wrote a part swap on this console
+    """EXPCODES' FORK: every car's part words in the downloads made before expcodes' fork first wrote a part swap on this console
     (all saves of those sessions, joined): what a car had before any merge. {car key: [words]}; {} when none is left."""
     import glob as _gl
     import json as _js
@@ -2990,7 +3230,7 @@ def is_ps5_session():
 def completion_readers(b, parts=None):
     """(key, reader) for every part of the Completion tab. The checklist comes last: run in order with parts = the dict
     the results go into, it checks each line against the other parts' items (itemsAgree) without reading them again."""
-    import compendium, discovery, challenges, gyms, activities, checklist, tasks, gangs, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, sidemissions, hideoutwatches, heistprep, shopintros, rangerewards
+    import compendium, discovery, challenges, gyms, activities, checklist, tasks, gangs, robberies, fencing, activities2, hoops, vehicles_compendium, socialposts, storyfixes, sidemissions, hideoutwatches, heistprep, shopintros, rangerewards, storyblock, encounters
     import collectibles2 as collectibles
     readers = [('stunts', lambda: savedit.stunts(savedit.section(b, money.SEC_STAT))), ('compendium', lambda: compendium.read(b)),
                ('discovery', lambda: discovery.read(b)), ('challenges', lambda: challenges.read(b)), ('gyms', lambda: gyms.read(b)),
@@ -3000,7 +3240,9 @@ def completion_readers(b, parts=None):
                ('collectibles', lambda: collectibles.read(b)), ('missedEvents', lambda: socialposts.read(b)), ('storyFixes', lambda: storyfixes.read(b)),
                ('hideoutWatches', lambda: hideoutwatches.read(b)), ('heistPrep', lambda: heistprep.read(b)),
                ('shopIntros', lambda: shopintros.read(b)),
-               ('rangeRewards', lambda: rangerewards.read(b)), ('cheats', lambda: challenges.read_cheats(b))]
+               ('rangeRewards', lambda: rangerewards.read(b)), ('storyBlock', lambda: storyblock.read(b)),
+               ('encounters', lambda: encounters.read(b)),
+               ('cheats', lambda: challenges.read_cheats(b))]
     if is_ps5_session():
         readers.append(('sidemissions', lambda: sidemissions.read(b)))
     readers.append(('checklist', lambda: checklist.read(b, parts=parts)))
@@ -3021,6 +3263,9 @@ def completion_preview(slot, body):
     for part in ('guns', 'items', 'garage'):
         if body.get(part):
             edits[part] = body[part]
+    for part in ('removeItems', 'removeClothing', 'slotsCleanup'):    # 1.57.1: the room they make counts for the adds
+        if isinstance(body.get(part), dict) and body[part]:
+            edits[part] = body[part]
     b = slot_bytes(slot)
     try:
         nb, _ = savedit.apply(b, edits)
@@ -3031,10 +3276,11 @@ def completion_preview(slot, body):
                 savedit.apply(b, {'completion': {k: v}})
             except Exception:
                 failed.append(k)
+        rooms = {k: edits[k] for k in ('removeItems', 'removeClothing', 'slotsCleanup') if k in edits}
         for part in ('guns', 'items', 'garage'):
             if edits.get(part):
                 try:
-                    savedit.apply(b, {part: edits[part]})
+                    savedit.apply(b, dict(rooms, **{part: edits[part]}))
                 except Exception:
                     failed.append(part)
         if edits['stats']:
@@ -3125,11 +3371,21 @@ def slot_items(slot):
             out['removableClothing'] = removeclothes.status(b)
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['removableClothing'] = {'lucia': {'problem': 'items_layout'}, 'jason': {'problem': 'items_layout'}}
+        try:                                    # 1.57.1: what takes each character's inventory slots, and the bank rows
+            import invslots                     # the game never uses that Tools & hair can take out (invslots.py)
+            out['slots'] = invslots.status(b)
+        except Exception:                       # a save this can't read leaves the rest of the section working
+            out['slots'] = {'lucia': {'problem': 'items_layout'}, 'jason': {'problem': 'items_layout'}}
         try:                                    # what each gun holds, for its Remove buttons and Reset (gungear.py, GitHub #199)
             import gungear
             out['gunGear'] = gungear.read(b)
         except Exception:                       # a save this can't read leaves the rest of the section working
             out['gunGear'] = {'lucia': {'problem': 'items_layout'}, 'jason': {'problem': 'items_layout'}}
+        try:                                    # 1.58.0: what the story missions not finished yet still give or sell (storyblock.py)
+            import storyblock
+            out['storyBlock'] = storyblock.read(b)
+        except Exception:                       # a save this can't read leaves the rest of the section working
+            out['storyBlock'] = None
         import weaponunlocks
         out['variantStates'] = weaponunlocks.status(b)     # owned weapon variants the locker won't equip yet (fixVariants)
         try:
@@ -3169,7 +3425,7 @@ def slot_items(slot):
             out['errors']['nails'] = repr(e)[:200]
         try:                                    # Character looks: the looks on offer and what each character's looks hold (charlooks.py)
             import charlooks
-            out['charLooks'] = charlooks.read(b)
+            out['charLooks'] = charlooks.read(b, lazy=True)     # the generated looks: GET /api/charlooks/presets, once
         except Exception as e:                  # a save this can't read leaves the rest of the section working
             out['charLooks'] = None
             out['errors']['charLooks'] = repr(e)[:200]
@@ -3346,12 +3602,24 @@ def outfit_art_file(name):
     return data, ctype
 
 
+def slot_storyblock(slot):
+    """What the story missions this save hasn't finished still give or sell (storyblock.py), for the Guns tab's bulk
+    picks; None when the save can't show it."""
+    def build():
+        import storyblock
+        try:
+            return storyblock.read(slot_bytes(slot))
+        except Exception:                       # a save this can't read leaves the rest of the Ammo tab working
+            return None
+    return cached(('storyBlock', slot['file']), build)
+
+
 def slot_detail(slot):
     guns, err = slot_guns(slot)
     cons, cerr = slot_consumables(slot)
     mammo, merr = slot_missing_ammo(slot)
     errors = {k: v for k, v in (('guns', err), ('consumables', cerr), ('missingAmmo', merr)) if v}
-    return {'file': slot['file'], 'featured': slot_featured(slot), 'ammo': slot.get('ammo') or [], 'weapons': slot_weapons(slot),
+    return {'file': slot['file'], 'storyBlock': slot_storyblock(slot), 'featured': slot_featured(slot), 'ammo': slot.get('ammo') or [], 'weapons': slot_weapons(slot),
             'guns': guns, 'consumables': cons, 'missingAmmo': mammo, 'errors': errors, 'applied': slot.get('applied'), 'modified': slot['modified']}
 
 
@@ -3406,6 +3674,9 @@ def summarize(plog):
             else:
                 to = x.get('to', ('%s added' % x['added']) if 'added' in x else 'done')
                 out.append({'kind': 'stat', 'label': label, 'from': x.get('from', ''), 'to': to})
+                if w == 'charlooks':                   # the page's look lines and its warning (1.59.0, jasonlook)
+                    out[-1].update({k: x[k] for k in ('feature', 'character', 'look', 'parts', 'tested', 'players',
+                                                      'cacheSkipped', 'styleRow') if x.get(k) is not None})
         elif w == 'stat':
             label = x.get('label') or 'Stat'
             same = next((c for c in out if c.get('kind') == 'stat' and c['label'] == label), None)
@@ -3602,8 +3873,9 @@ def reuse_slot(sess, f, cache):
     return None
 
 
-def decrypt_now(sess, f, cache, progress=True):
-    """Decrypt one story slot of a download (load_slot) and keep the copy in the slot cache. Unreadable as load_slot."""
+def decrypt_now(sess, f, cache, progress=True, report=None):
+    """Decrypt one story slot of a download (load_slot) and keep the copy in the slot cache. Unreadable as load_slot.
+    report: load_slot's, for a decrypt in the background."""
     dest = sess / 'dec' / f.name
     mark = extract_marker(dest)                 # 1.57.0 (GitHub #279): the folder isn't whole until this is gone
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -3611,7 +3883,7 @@ def decrypt_now(sess, f, cache, progress=True):
     try:
         if dest.exists():
             shutil.rmtree(dest)
-        slot = load_slot(sess, f.name, f, progress=progress)
+        slot = load_slot(sess, f.name, f, progress=progress, report=report)
     except Unreadable:
         mark.unlink(missing_ok=True)            # whole (an empty slot's copy, one the reader can't lay out) or gone
         raise
@@ -3811,12 +4083,78 @@ def decrypt_stale(slot):
     return not _decrypt_live(slot) or time.monotonic() - slot.get('decryptSince', time.monotonic()) > DECRYPT_STALE
 
 
+# 1.59.0: what a save shown as being decrypted is at, in plain words on the page (state.slots[].decryptInfo, docs/API.md),
+# instead of "Decrypting this save…" alone. slot['decryptInfo'] (internal) is what the decrypt last said (decrypt_note),
+# slot['decryptAsked'] since when the page has shown it decrypting; decrypt_info makes the page's view of both.
+def decrypt_note(info, news):
+    """Fold one piece of news from a decrypt in the background into its slot's decryptInfo (under LOCK): a try starting
+    ({'try', 'tries'}: load_slot, a damaged copy asked for again), the copy being read ({'stage': 'opening'}), or which
+    service has it and how far it got (crypto_kw's entry: service, by, status, position). Its stage is one of
+    'sending' (to GarlicSaves), 'queue' (in GarlicSaves' queue, position when it gives one), 'limited' (the sign-in's
+    rate limit), 'working' (a GarlicSaves worker has it), 'both' (the backup service tries too, alongside GarlicSaves),
+    'fallback' (the backup service, after GarlicSaves had it and couldn't), 'backup' (the backup service alone,
+    GarlicSaves never had it), 'worker' / 'bothWorker' (the user's own PS5, alone or alongside GarlicSaves) and
+    'opening'. 'garlic' is True once GarlicSaves itself had the save (the first 'sending' is Save Garage's own)."""
+    if 'try' in news:
+        info.update(attempt=news['try'], tries=news.get('tries'), stage=None, position=None, pool=False,
+                    garlic=False if news['try'] == 1 else info.get('garlic', False), said=False)
+        return
+    if news.get('stage') == 'opening':
+        info.update(stage='opening', position=None)
+        return
+    service, status = news.get('service') or 'garlic', news.get('status')
+    if service in ('both', 'bothWorker') or (service == 'garlic' and info.get('said')):
+        info['garlic'] = True
+    info['said'] = True                         # crypto_kw's first word ('sending') is Save Garage's, not GarlicSaves'
+    if service == 'garlic' and status is None:  # no word from GarlicSaves yet (the race's first look): as it was
+        stage = info.get('stage') if info.get('stage') in ('sending', 'queue', 'limited', 'working') else 'sending'
+    elif service == 'garlic':
+        stage = ('sending' if status == 'sending' else 'limited' if status == 'limited'
+                 else 'queue' if status in ('queued', 'pending') else 'working')
+    elif service == 'backup':
+        stage = 'fallback' if info.get('garlic') else 'backup'
+    else:
+        stage = service if service in ('both', 'worker', 'bothWorker') else 'working'
+    pos = info.get('position') if service == 'garlic' and status is None else news.get('position')
+    info.update(stage=stage, position=pos if stage == 'queue' and isinstance(pos, int) and pos > 0 else None,
+                pool=bool(news.get('by')) and 'pool' in str(news.get('by')))
+
+
+def decrypt_info(slot, now=None):
+    """The page's view of a save being decrypted in the background (state.slots[].decryptInfo, 1.59.0), or None when it
+    isn't: {stage, position, pool, try, tries, waited, garlic}. stage: 'turn' (queued behind the saves being decrypted,
+    at most DECRYPT_AT_ONCE at a time), 'hold' (queued while a recovery copies the download), else decrypt_note's, or
+    None when the decrypt hasn't said yet. waited: whole seconds since the page has shown it decrypting. Under LOCK."""
+    state = slot.get('decrypt')
+    if state not in ('queued', 'running'):
+        return None
+    info = slot.get('decryptInfo') or {}
+    now = time.monotonic() if now is None else now
+    asked = slot.get('decryptAsked')
+    if state == 'queued':
+        hold = JOB.get('kind') == 'recover' and JOB.get('status') == 'running'
+        stage, pos, pool = ('hold' if hold else 'turn'), None, False
+    else:
+        stage, pos, pool = info.get('stage'), info.get('position'), bool(info.get('pool'))
+    return {'stage': stage, 'position': pos, 'pool': pool, 'try': info.get('attempt') or 1,
+            'tries': info.get('tries') or DECRYPT_TRIES, 'garlic': bool(info.get('garlic')),
+            'waited': max(0, int(now - asked)) if asked is not None else None}
+
+
+def _decrypt_done(slot):
+    """A save no longer being decrypted (failed): its decrypt's news goes. Under LOCK."""
+    slot.pop('decryptInfo', None)
+    slot.pop('decryptAsked', None)
+
+
 def _queue_decrypt(slot, prefetch, front=None):
     """Put a decrypt item for the save `slot` of the open download in the queue and mark the save queued. Under LOCK."""
     user = STATE.get('user') or {}
     item = {'id': secrets.token_hex(8), 'session': STATE['session'], 'file': slot['file'], 'owner': user.get('id'),
             'title': STATE.get('title'), 'console': str(console_dir()), 'entry': STATE.get('entryId'), 'prefetch': prefetch}
-    slot.update(decrypt='queued', decryptRun=item['id'], decryptSince=time.monotonic())
+    if slot.get('decrypt') not in ('queued', 'running') or 'decryptAsked' not in slot:
+        slot['decryptAsked'] = time.monotonic()     # since when the page has shown it decrypting (decrypt_info)
+    slot.update(decrypt='queued', decryptRun=item['id'], decryptSince=time.monotonic(), decryptInfo={})
     slot.pop('decryptError', None)
     if prefetch and not front:
         DECRYPTS['queue'].append(item)
@@ -3913,6 +4251,7 @@ def _decrypt_worker():
                 slot = _item_slot(item)
                 if slot is not None and slot.get('decrypt') == 'running':
                     slot.update(decrypt='failed', decryptError=decrypt_error(e))
+                    _decrypt_done(slot)
         finally:
             with LOCK:
                 DECRYPTS['running'] = [it for it in DECRYPTS['running'] if it is not item]
@@ -3927,13 +4266,19 @@ def _decrypt_item(item):
     log('Decrypting %s (%s)' % (name, 'likely to be opened next' if item['prefetch'] else 'opened on the page'))
     t0 = time.monotonic()
     got = why = error = None
+
+    def report(news):                           # what the decrypt is at, for the page (decrypt_note, 1.59.0)
+        with LOCK:
+            slot = _item_slot(item)
+            if slot is not None and slot.get('decrypt') == 'running':
+                decrypt_note(slot.setdefault('decryptInfo', {}), news)
     try:
         cache = slotreuse.scope(Path(item['console']), item['owner'], item['title'], name)
         if item.get('copyFrom'):
             take_decrypted(Path(item['copyFrom']), sess / 'dec' / name)
         got = reuse_slot(sess, f, cache)
         if got is None:
-            got = decrypt_now(sess, f, cache, progress=False)
+            got = decrypt_now(sess, f, cache, progress=False, report=report)
     except Unreadable as u:
         _left_out(name, u)
         why = u.why
@@ -3965,6 +4310,7 @@ def _decrypt_item(item):
             STATE['skipped'] = sorted((STATE.get('skipped') or []) + [left], key=lambda x: x['file'])
         else:
             slot.update(decrypt='failed', decryptError=error)
+            _decrypt_done(slot)
     if got is not None:
         log('%s is decrypted' % name)
 
@@ -4441,6 +4787,10 @@ def patch_edits(body):
         if not isinstance(body['removeClothing'], dict):
             raise ValueError('removeClothing must be an object')
         edits['removeClothing'] = body['removeClothing']
+    if body.get('slotsCleanup'):                # bank rows the game never uses, taken out (invslots.py, 1.57.1, experimental)
+        if not isinstance(body['slotsCleanup'], dict):
+            raise ValueError('slotsCleanup must be an object')
+        edits['slotsCleanup'] = body['slotsCleanup']
     if body.get('fixVariants') is not None:     # owned weapon variants made equippable (weaponunlocks.py)
         if body['fixVariants'] is not True and body['fixVariants'] is not False:
             raise ValueError('fixVariants must be true or false')
@@ -4490,7 +4840,7 @@ def patch_edits(body):
         if not isinstance(body['nails'], dict):
             raise ValueError('nails must be an object')
         edits['nails'] = body['nails']
-    if body.get('mmChar'):                      # Character glitches (mmchar.py, My Mods by expcodes, experimental)
+    if body.get('mmChar'):                      # Character glitches (mmchar.py, expcodes' fork, experimental)
         if not isinstance(body['mmChar'], dict):
             raise ValueError('mmChar must be an object')
         edits['mmChar'] = body['mmChar']
@@ -4630,6 +4980,8 @@ def patch_prepare(slot_file, edits):
     for x in plog:                                   # picks left out (a saved outfit no longer offered): in the job's log too
         if x.get('skippedPicks'):
             log('Skipped: %s' % x['label'])
+        if x.get('what') == 'charlooks' and x.get('note'):   # a look written without its render cache (1.58.0, looksfix)
+            log(str(x['note']))
     if not plog:
         raise Fail('no_change')
     if slot['file'] == savedit.AUTOSAVE_FILE and len(data) > savedit.AUTOSAVE_MAX:
@@ -4661,6 +5013,7 @@ def patch_prepare(slot_file, edits):
     def fill(work):                              # the edited save in the copy, dated now, with the encrypt's checks
         (work / slot['inner']).write_bytes(data)
         when = date_edited(work, slot['file'])
+        fresh_revision(work, slot['file'], when)
         prepare_encrypt(work, slot)
         return when
     # 1.57.0: made whole beside it (stage_folder), checks and all, and put in place with what the edits were only by
@@ -4692,6 +5045,23 @@ def date_edited(mod, name):
     write_whole(path, out)
     log('Edited save %s dated %s, so the game lists it as the newest save.' % (name, savetimes.iso(when) or when))
     return when
+
+
+def fresh_revision(mod, name, when):
+    """1.58.0, Experimental, off unless SAVEGARAGE_FRESH_REVISION=1 (research cloudsize-158, GitHub #218 and #319): the
+    edited save's param.sfo given a new SAVEDATA_REVISION, its PARAMS time when (date_edited's, else now) and its commit
+    count one more, as a game save gives it (encsave.refresh_revision). Without it a send-back keeps the revision of the
+    save it was made from with other contents, which may be why a PS Plus cloud copy made after it won't download back
+    (CE-107174-0). Logged while it is on; nothing else changes. Returns refresh_revision's info, or None."""
+    if not encsave.fresh_revision_on():
+        return None
+    try:
+        info = encsave.refresh_revision(str(mod), when)
+    except (OSError, encsave.EncSaveError) as e:
+        log('Save revision of %s: kept as it was (%s).' % (name, getattr(e, 'detail', None) or type(e).__name__))
+        return None
+    log(encsave.revision_line(name, info))
+    return info
 
 
 ENCRYPT_PENDING = '.encrypt-pending'           # in a download's mod/: that save's edits wait to be encrypted (1.56.0)
@@ -4751,7 +5121,7 @@ SESSION_FIELDS = ('session', 'slots', 'user', 'users', 'title', 'fileCount', 'se
                   'entryId', 'readyToUpload', 'skipped', 'reuseSummary', 'platform', 'encrypted', 'titleCopy')
 
 
-def open_decrypted(filename, data, subtitle='', platform=None, saved_at=None, encrypted=None, in_job=False):
+def open_decrypted(filename, data, subtitle='', platform=None, saved_at=None, encrypted=None, in_job=False, note_key=None):
     """Open a decrypted save on its own (localEdit). platform, for a save that came from another platform or with its
     container (docs/API.md, "Saves from other platforms"): {'info': what state.platform shows, 'container': the ASAV it
     came in or None, 'base': the profile zip it came from or None}; kept in the session's platform/ folder, so the
@@ -4760,7 +5130,8 @@ def open_decrypted(filename, data, subtitle='', platform=None, saved_at=None, en
     encrypted: for a save opened from an encrypted PS5 image (docs/API.md, "Encrypted PS5 saves"), the folder that keeps
     what its export needs (enc_keep lays it out: the image, its whole decrypted folder and info.json); copied into the
     session's encrypted/ folder, and state.encrypted says what it is. in_job: called from the job that decrypted it, which
-    is the job running then."""
+    is the job running then. note_key: the key of the save's own name and note (slotnotes.py) when the file is a save of
+    a download, or a file edited here opened again, so its note follows it; else the file has a key of its own."""
     if not re.fullmatch(r'SARC[0-9]{4}|memory\.dat', filename):
         raise Fail('invalid_recovery_file')
     validate_recovery(data)
@@ -4777,6 +5148,7 @@ def open_decrypted(filename, data, subtitle='', platform=None, saved_at=None, en
         folder = dest / 'dec' / name
         folder.mkdir(parents=True)
         (folder / filename).write_bytes(data)
+        slotnotes.write_key_file(dest, note_key)
         slot = read_slot(name, folder, standalone=True)
         if subtitle:
             slot['subtitle'] = subtitle
@@ -4984,7 +5356,8 @@ def local_edit_files():
     """The files edited on their own: {'id', 'name', 'modified', 'platform', 'savedAt', 'encrypted'}, platform being where
     a save opened from another platform came from (its platform/info.json), else None, savedAt when the PS5 wrote the
     save it was opened from (its saved-at.txt), else None, and encrypted whether it was opened from an encrypted PS5
-    image, so it can be exported encrypted again (its encrypted/info.json)."""
+    image, so it can be exported encrypted again (its encrypted/info.json). noteKey and note: the save's own name and
+    note (slotnotes.py, 1.58.0)."""
     entries = []
     for f in (DATA / 'decrypted-edits').glob('*/edited/*'):
         if re.fullmatch(r'SARC[0-9]{4}|memory\.dat', f.name) and re.fullmatch('[0-9a-f]{24}', f.parents[1].name):
@@ -4996,9 +5369,11 @@ def local_edit_files():
                 saved = savetimes.checked((f.parents[1] / SAVED_AT).read_text('ascii').strip())
             except (OSError, ValueError):
                 saved = None
+            key = file_note_key(f.parents[1], f.name)
             entries.append({'id': f.parents[1].name, 'name': f.name, 'modified': int(f.stat().st_mtime),
                             'platform': source if source in ('ps5', 'xbox', 'victory', 'whiplash', 'pcport') else None, 'savedAt': saved,
-                            'encrypted': (f.parents[1] / ENC_DIR / 'info.json').is_file()})
+                            'encrypted': (f.parents[1] / ENC_DIR / 'info.json').is_file(),
+                            'noteKey': key, 'note': note_store().get(key)})      # 1.58.0 (#306): its own name and note
     return sorted(entries, key=lambda e: e['modified'], reverse=True)
 
 
@@ -5226,13 +5601,14 @@ def encrypt_and_import(sess, slot, mod):
     return import_slot(sess, slot, encrypt_slot(sess, slot, mod))
 
 
-def crypto_kw(key, op, check=None, progress=True):
+def crypto_kw(key, op, check=None, progress=True, report=None):
     """What a save job on W takes for the page (state.job.crypto[key]: which service is working on it, its place in
     GarlicSaves' queue or its ETA when GarlicSaves gives them, and since when) and, with GarlicSaves' backup, the check
-    each service's result must pass before it is used (garlic.FailoverGarlic). progress False: the check only, nothing
-    in the job's state (a decrypt in the background, request_decrypt)."""
+    each service's result must pass before it is used (garlic.FailoverGarlic). progress False: nothing in the job's
+    state (a decrypt in the background, request_decrypt); report, when given then, hears the same news instead
+    (1.59.0: report(entry), entry as state.job.crypto[key] has it, without since), else only the check is passed."""
     since = time.time()
-    if not progress:
+    if not progress and report is None:
         fn = getattr(getattr(W, op, None), '__func__', None)
         own = isinstance(W, garlic.FailoverGarlic) and fn is getattr(garlic.FailoverGarlic, op)
         return {'check': check} if own and check is not None else {}
@@ -5242,16 +5618,22 @@ def crypto_kw(key, op, check=None, progress=True):
         fb = getattr(_garlic_side(), 'fallback', None)   # the save-crypto fallback (own console, backup, or the chain)
         if OWN is not None and service in ('backup', 'both') and fb is OWN:
             service = {'backup': 'worker', 'both': 'bothWorker'}[service]     # the user's own PS5 is GarlicSaves' fallback
+        # when a fallback worked (service 'backup' or 'both'), name which off-device one, so the page can say it was
+        # a community console in the pool and not the maintainer backup (state.job.crypto[key].by). The chain's
+        # SERVICE is the member that worked; the own console isn't off-device (it was remapped to 'worker' above).
+        by = getattr(fb, 'SERVICE', None) if service in ('backup', 'both') else None
+        entry = {'op': op, 'service': service, 'by': by, 'status': info.get('status'),
+                 'position': info.get('position'), 'eta': info.get('eta')}
+        if not progress:
+            try:
+                report(entry)
+            except Exception:                   # what the page hears must never change the decrypt's outcome
+                pass
+            return
         with LOCK:
             if JOB.get('status') != 'running':
                 return
-            # when a fallback worked (service 'backup' or 'both'), name which off-device one, so the page can say it was
-            # a community console in the pool and not the maintainer backup (state.job.crypto[key].by). The chain's
-            # SERVICE is the member that worked; the own console isn't off-device (it was remapped to 'worker' above).
-            by = getattr(fb, 'SERVICE', None) if service in ('backup', 'both') else None
-            JOB.setdefault('crypto', {})[key] = {
-                'op': op, 'service': service, 'by': by, 'status': info.get('status'),
-                'position': info.get('position'), 'eta': info.get('eta'), 'since': since}
+            JOB.setdefault('crypto', {})[key] = dict(entry, since=since)
     kw = {}
     fn = getattr(getattr(W, op, None), '__func__', None)     # only W's own job methods take these (not a stand-in)
     if isinstance(W, garlic.FailoverGarlic) and fn is getattr(garlic.FailoverGarlic, op):
@@ -5260,7 +5642,8 @@ def crypto_kw(key, op, check=None, progress=True):
             kw['check'] = check
     elif isinstance(W, garlic.Garlic) and fn is getattr(garlic.Garlic, op):
         kw['on_progress'] = lambda info: tell(dict(info, service='garlic'))
-    tell({'service': 'garlic', 'status': 'sending'})
+    if progress or 'on_progress' in kw:         # a stand-in for W (tests, an older worker) says nothing in the background
+        tell({'service': 'garlic', 'status': 'sending'})
     return kw
 
 
@@ -5936,6 +6319,23 @@ def transfer_path_note(line):
     return None
 
 
+def ps5_answer(low):
+    """1.58.0 (GitHub #305): the answer the PS5 got to its console-info request, from the transfer tool's line (lower
+    case), for the page's "PS5 connected" checklist (state.job.ps5Answer): 'newer' (it asked for the newer answer and got
+    it, its data over IPv6), 'older' (it asked for the newer answer and got the older one: Send over IPv4, the automatic
+    IPv4 fallback or a pinned IPv4 address), 'legacy' (it asked for the older answer). None for any other line. Only what
+    the page says changes with it."""
+    if not low.startswith('[compat] '):
+        return None
+    if low.startswith('[compat] the ps5 asked for the newer console info'):
+        return 'newer'
+    if low.startswith(('[compat] ipv4 fallback', '[compat] ipv4 send-back', '[compat] pinned ipv4 data address')):
+        return 'older'
+    if low.startswith('[compat] legacy console info'):
+        return 'legacy'
+    return None
+
+
 def data_address_note(line):
     """The transfer tool's lines for the data address a console-info answer gives the PS5, and for its data connections,
     as Show details lines (issue #158): which kind of address (IPv4, link-local or global IPv6, never the address
@@ -6520,18 +6920,33 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
     catalogue_sent = False
     stat_seen = False
     transfer_logged = False
+    denied = None                   # what the send tool said it was refused (send_denied, #333), the most specific
+    in_traceback = False            # in a traceback of the tool: its frames go into the log too (#333)
     for line in upload_lines(p.stdout, deadline):
         line = line.rstrip(); low = line.lower()
         if line and not low.startswith('[ddp]'):     # its searches and the announcements don't count (UPLOAD_IDLE)
             idle_at = time.monotonic()
+        if in_traceback and line[:1].isspace():
+            log(line.strip())           # a frame, and its code line when there is one: where the tool stopped
+            continue
+        in_traceback = 'traceback (most recent call last)' in low
+        refused = send_denied(line)
+        if refused and (denied is None or denied['kind'] == 'unknown' != refused['kind']):
+            denied = refused
+            log('The send tool on this computer was refused: %s' % denied_words(refused))
+        if refused and DT_PROMPT.sub('', low).startswith(DT_SETUP):
+            continue
         if seen is None and SEARCH_LINE.match(low):
             seen = 'search'
         if '[tcp] connection from' in low and seen in (None, 'search'):
             seen = 'control'
         if '[data] connection from' in low:
             seen = 'data'
+        answer = ps5_answer(low)
         with LOCK:
             JOB['ps5'] = seen
+            if answer:
+                JOB['ps5Answer'] = answer
         # anything the PS5 sends or asks for on the data connection is progress; its close isn't (after a close before
         # any file the watchdog stays off, below)
         if (low.startswith('[data] ') and not low.startswith(('[data] session ended', '[data] connection ended'))
@@ -6765,6 +7180,9 @@ def job_upload(target=None, ipv4=False, global_ipv6=False, overwrite=False):
             'The next send tries IPv6 again.')
     if CANCEL.is_set() and files != total:
         raise Fail('cancelled', 'send-back cancelled (%d of %d files)' % (files, total))
+    if denied and not files:
+        # #333: the send tool was refused a port or a file before any file went: that, not the network, ended the send
+        raise Fail('send_permission', denied_words(denied), info={'refused': denied})
     due = idle_due()
     if due is not None and time.monotonic() >= due and files != total:
         # 1.57.0: nothing from the PS5 for UPLOAD_IDLE while waiting for it: the send ends, so it can be started again
@@ -6843,8 +7261,20 @@ def public_state(polling=False):
     with LOCK:
         s = json.loads(json.dumps({k: v for k, v in STATE.items()}))
         stale = {sl['file'] for sl in STATE['slots'] if decrypt_stale(sl)}
+        mono = time.monotonic()
+        dec_info = {sl['file']: decrypt_info(sl, mono) for sl in STATE['slots']}
+        notes = note_store()
         for sl in s['slots']:
             sl.pop('dir', None); sl.pop('account', None); sl.pop('decryptRun', None); sl.pop('decryptSince', None)
+            sl.pop('decryptInfo', None); sl.pop('decryptAsked', None)
+            if dec_info.get(sl['file']) is not None:
+                sl['decryptInfo'] = dec_info[sl['file']]    # 1.59.0: what its decrypt is at, for the page (decrypt_info)
+            # 1.58.0 (#306): the save's own name and note, kept on this computer only (slotnotes.py)
+            try:
+                sl['noteKey'] = slot_note_key(sl)
+            except (OSError, ValueError):
+                sl['noteKey'] = None
+            sl['note'] = notes.get(sl['noteKey'])
             if sl['file'] in stale:
                 sl['decryptStale'] = True       # no progress for a long time: the page offers Try again (GitHub #279)
             for it in sl['items']:
@@ -6873,6 +7303,11 @@ def public_state(polling=False):
             s['console']['sendIpv4'] = {'worked': bool(rec.get('worked'))} if rec else None
             # 1.57.0 (#286): this PS5 stalled on the link-local address and this computer has no global IPv6 for it
             s['console']['ipv6Path'] = ipv6_path(STATE['console'])
+            # 1.58.0 (#305): while a send-back runs, whether this computer has a global IPv6 address on the network it uses
+            # for the PS5 (True, False, None when it can't tell), for the "PS5 connected" checklist's advice
+            if JOB.get('kind') == 'upload' and JOB.get('status') == 'running' and STATE['console'].get('host'):
+                net = computer_ipv6(STATE['console']['host'])
+                s['console']['globalIpv6'] = net['global'] if net else None
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         now = time.time()
         for c in (s['job'].get('crypto') or {}).values():      # seconds since the save job started, for the page
@@ -7963,8 +8398,8 @@ class H(BaseHTTPRequestHandler):
             return False
         REQUEST.loopback = client.is_loopback
         path = urlsplit(self.path).path
-        if not client.is_loopback and (path.startswith(('/api/local-', '/api/xbox-cloud/', '/api/worker/')) or path in
-                ('/api/open-history', '/api/recover-slot', '/api/offline-backups', '/api/open-backup-slot')
+        if not client.is_loopback and (path.startswith(('/api/local-', '/api/xbox-cloud/', '/api/worker/', '/api/mymods/hq')) or path in
+                ('/api/open-history', '/api/recover-slot', '/api/offline-backups', '/api/open-backup-slot', '/api/signout')
                 or (getattr(self, 'command', '') == 'POST' and path.startswith('/api/outfit-art'))   # writes to the data folder
                 or (STATE.get('localEdit') and path.startswith('/api/'))):
             return False
@@ -8036,8 +8471,12 @@ class H(BaseHTTPRequestHandler):
                 if session is None:
                     return self._send(404, {'error': 'bad_slot'})
                 saves = backup_saves(session)
+                notes, owner = note_store(), download_owner(source_snapshot(session))
+                keys = {name: download_note_key(session, name, owner) for name in saves}
                 return self._send(200, {'slots': {name: s['title'] for name, s in saves.items()},
-                                        'savedAt': {name: s['savedAt'] for name, s in saves.items()}})
+                                        'savedAt': {name: s['savedAt'] for name, s in saves.items()},
+                                        # 1.58.0 (#306): each save's own name and note, kept on this computer only
+                                        'notes': {name: dict(notes.get(k) or {}, key=k) for name, k in keys.items() if k}})
             return self._send(200, dict(downloads_listing(), folder=str(saves_folder())))
         if path == '/api/drafts':                  # the unsaved edits kept for the saves open now (drafts.py)
             keys = [k for k in parse_qs(url.query).get('keys', [''])[0].split(',') if k][:64]
@@ -8063,6 +8502,8 @@ class H(BaseHTTPRequestHandler):
                                             'folder': str(saves_folder())})
         if path == '/api/pending-decrypt':
             return self._send(200, {'pending': pending_decrypt_public()})
+        if path == '/api/garlic/stats':                # GarlicSaves right now, for a waiting line or a GarlicSaves problem card (1.59.0)
+            return self._send(200, GARLIC_STATS.get())
         if path == '/api/key-check':                   # the Send back step, before it says to delete the PS5 save (1.56.0)
             return self._send(200, key_service_check())
         if path == '/api/firewall':                    # Windows only: the inbound rules pairing needs, the network profile, third-party firewalls (read only)
@@ -8221,6 +8662,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, slot_items(slot))
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
+        if path == '/api/charlooks/presets':          # Character looks of the game's other people (charlooks.generated, 1.58.0): no save read
+            try:
+                import charlooks
+                return self._send(200, charlooks.generated())
+            except Exception as e:
+                return self._send(500, {'error': 'internal', 'detail': repr(e)[:300]})
         if path == '/api/modded-looks':               # Saved outfits' Tryhard and modded looks (moddedlooks.py): no save read
             try:
                 import moddedlooks
@@ -8240,7 +8687,10 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 code = str(e) if type(e).__name__ == 'FeatureError' else 'internal'
                 return self._send(400 if code != 'internal' else 500, {'error': code, 'detail': repr(e)[:300]})
-        if path == '/api/mymods/char':                # MY MODS: Character glitches, the kits and model now, with ?cat=1 what can be put on (mmchar.py)
+        if path == '/api/mymods/hq':                   # EXPCODES' FORK: Import 3D models (mmhq.py): the import now, and what ui/mm-hq holds
+            import mmhq
+            return self._send(200, mmhq.status(UI))
+        if path == '/api/mymods/char':                # EXPCODES' FORK: Character glitches, the kits and model now, with ?cat=1 what can be put on (mmchar.py)
             q = parse_qs(url.query)
             slot = slot_by_file((q.get('file') or [''])[0]) if STATE['session'] else None
             if not slot:
@@ -8332,7 +8782,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, cloud_check())
             except Fail as e:
                 return self._send(404, {'error': e.code})
-        if path == '/api/mymods/origwords':            # MY MODS: every car's part words in the save as downloaded (Start fresh)
+        if path == '/api/mymods/origwords':            # EXPCODES' FORK: every car's part words in the save as downloaded (Start fresh)
             slot = slot_by_file((parse_qs(url.query).get('file') or [''])[0]) if STATE['session'] else None
             if not slot:
                 return self._send(404, {'error': 'no_slot'})
@@ -8452,6 +8902,15 @@ class H(BaseHTTPRequestHandler):
                 raise Fail('draft_too_big')
             body = json.loads(self.rfile.read(n) or b'{}') if n else {}
             path = self.path.split('?')[0]
+            if path in ('/api/mymods/hq/ls', '/api/mymods/hq/import'):   # EXPCODES' FORK: Import 3D models (mmhq.py): one step of its folder picker; bring a folder into ui/mm-hq
+                import mmhq
+                if not ipaddress.ip_address(self.client_address[0]).is_loopback:      # this computer's folders: only from this computer
+                    raise Fail('forbidden')
+                folder = body.get('path') if isinstance(body, dict) else ''
+                try:
+                    return self._send(200, mmhq.ls(str(folder or '')) if path.endswith('/ls') else mmhq.start(folder, UI))
+                except mmhq.ImportError_ as e:
+                    raise Fail(str(e))
             if path == '/api/drafts':                  # one save's unsaved edits kept ({key, draft}), or dropped (draft null)
                 if not isinstance(body, dict) or body.get('key') not in draft_keys():
                     raise Fail('bad_slot')       # only a save open now: a draft never lands on another save
@@ -8465,6 +8924,8 @@ class H(BaseHTTPRequestHandler):
                 except OSError as e:             # the data folder can't be written: the page keeps its own copy
                     raise Fail('draft_not_kept', repr(e))
                 return self._send(200, {'ok': True})
+            if path == '/api/slot-note':              # 1.58.0 (#306): {key, name, note}, a save's own name and note (slotnotes.py)
+                return self._send(200, set_slot_note(body))
             if path == '/api/outfit-art/remove':
                 if not isinstance(body, dict):
                     raise Fail('bad_request')
@@ -8481,7 +8942,7 @@ class H(BaseHTTPRequestHandler):
                     data = source.read(MAX_RECOVERY + 1)
                 title = saves[name]['title']
                 open_decrypted(name, data, title, platform_from_backup(session / 'dec' / folder, name, data, title),
-                               saved_at=saves[name]['savedAt'])
+                               saved_at=saves[name]['savedAt'], note_key=download_note_key(session, name))
                 return self._send(200, public_state())
             if path == '/api/local-reopen':
                 entry = next((e for e in local_edit_files() if e['id'] == body.get('id')), None)
@@ -8493,7 +8954,8 @@ class H(BaseHTTPRequestHandler):
                 kept = platform_reload(DATA / 'decrypted-edits' / entry['id'])
                 enc = DATA / 'decrypted-edits' / entry['id'] / ENC_DIR       # opened from an encrypted image: still exportable
                 open_decrypted(entry['name'], saved.read_bytes(), (kept or {}).get('info', {}).get('title') or enc_title(enc) or '',
-                               kept, saved_at=entry['savedAt'], encrypted=enc if entry['encrypted'] else None)
+                               kept, saved_at=entry['savedAt'], encrypted=enc if entry['encrypted'] else None,
+                               note_key=file_note_key(DATA / 'decrypted-edits' / entry['id'], entry['name']))
                 return self._send(200, public_state())
             if path == '/api/open-history':
                 name = body.get('session')
@@ -8539,7 +9001,7 @@ class H(BaseHTTPRequestHandler):
                 if path not in ('/api/patch', '/api/preview', '/api/stunt-edits', '/api/cancel', '/api/quit', '/api/network',
                                 '/api/restore', '/api/update/check', '/api/update/settings', '/api/update/restart', '/api/update/install',
                                 '/api/outfit-editor/check', '/api/outfit-editor/import', '/api/garage/share',
-                                '/api/garage/import') and not xbox_multi:
+                                '/api/garage/import', '/api/garage/remove-preview') and not xbox_multi:
                     raise Fail('selection_changed')
                 if (xbox_multi or path in ('/api/patch', '/api/restore')) and body.get('selectionId') != STATE['selectionId']:
                     raise Fail('selection_changed')
@@ -8671,7 +9133,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/signin/cancel':
                 signin_cancel()
                 return self._send(200, garlic_state())
-            if path == '/api/signout':                 # forget the GarlicSaves sign-in on this computer
+            if path == '/api/signout':                 # forget the GarlicSaves sign-in on this computer (this computer only)
                 sign_out()
                 return self._send(200, garlic_state())
             if not STATE.get('localEdit') and not STATE['console']:
@@ -8700,7 +9162,7 @@ class H(BaseHTTPRequestHandler):
                     raise Fail('bad_slot')
                 request_decrypt(name, retry=body.get('retry') is True)
                 return self._send(200, public_state())
-            if path == '/api/stunt-edits':             # stat edits that mark whole stunt types done
+            if path == '/api/stunt-edits':             # stat edits that mark whole stunt types (or single stunts) done
                 slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
                 if not slot:
                     raise Fail('no_slot')
@@ -8708,12 +9170,29 @@ class H(BaseHTTPRequestHandler):
                 # options (pull request #101): only the known keys with a boolean value; anything else is dropped
                 opts = body.get('options') if isinstance(body.get('options'), dict) else {}
                 opts = {k: v for k, v in opts.items() if k in savedit.STUNT_OPTIONS and isinstance(v, bool)}
-                return self._send(200, {'edits': savedit.stunt_edits(savedit.section(slot_bytes(slot), money.SEC_STAT), ids, opts)})
+                # stunts (1.58.0, GitHub #308): single stunts by key, as savedit.stunts lists them; a key that isn't a
+                # stunt is bad_request (savedit.stunt_keys)
+                picks = body.get('stunts') or None
+                try:
+                    savedit.stunt_keys(picks)
+                except savedit.SaveError:
+                    raise Fail('bad_request')
+                return self._send(200, {'edits': savedit.stunt_edits(savedit.section(slot_bytes(slot), money.SEC_STAT), ids, opts, picks)})
             if path == '/api/preview':                 # the 100% checklist after the edits picked so far (nothing is written)
                 slot = slot_by_file(body.get('file') or '')
                 if not slot:
                     raise Fail('no_slot')
                 return self._send(200, completion_preview(slot, body))
+            if path == '/api/garage/remove-preview':   # REMOVING A GARAGE (garage.py, #313): what removing would change, nothing written
+                import garage
+                slot = slot_by_file(body.get('file') or '') if STATE['session'] else None
+                if not slot:
+                    raise Fail('bad_slot')
+                pids = body.get('properties')
+                if not isinstance(pids, list) or not 1 <= len(pids) <= len(garage.PROPERTIES) or \
+                        not all(isinstance(x, str) and len(x) <= 10 for x in pids):
+                    raise Fail('bad_request')
+                return self._send(200, garage.unown_preview(slot_bytes(slot), pids))
             if path in ('/api/garage/share', '/api/garage/import'):   # vehicle share codes and files (vehicleshare.py): nothing written
                 import vehicleshare
                 import featurelib as _fl
@@ -9030,6 +9509,8 @@ def main():
     if open_ui:
         open_browser(url)
     UPDATER.start()
+    ACCOUNT_INFO['live'] = True
+    account_check()                             # the signed-in account's name and Priority (1.59.0), in the background
     srv.serve_forever()
     if RESTART.is_set():                           # Restart now: free the port, then start again (installs the update)
         srv.server_close()

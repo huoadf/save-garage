@@ -224,7 +224,8 @@ class Write(unittest.TestCase):
                 self.assertIn(tuple(k), new)
         for k in L.OWN_LOOK['lucia']['face'] + L.OWN_LOOK['lucia']['body']:
             if k not in {x for g in ('face', 'hair', 'body') for x, _ in p[g]}:
-                self.assertNotIn(k, [x for x, _ in new])
+                # 1.59.0 (jasonlook): her own skin overlays, make-up and upper-body skin stay, as the working saves keep them
+                (self.assertIn if L.keeps_own('lucia', k, p) else self.assertNotIn)(k, [x for x, _ in new])
         kept = [k for k in kits(b, 'lucia', LOOK) if L.group_of('lucia', k[0]) is None]
         self.assertEqual([k for k in new if L.group_of('lucia', k[0]) is None], kept)   # kept kits, in their order
         self.assertEqual([x for x, _ in kept], ['343c3d48', '1058a252', '49400ca6', '70dae552', '27297d1b'])
@@ -416,8 +417,8 @@ class PageRun(unittest.TestCase):
         disabled and a click stages nothing; on, a click stages the look and keeps her own look's copy first."""
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, 'read.json')
-            with open(f, 'w') as fh:
-                json.dump(L.read(save()), fh)
+            with open(f, 'w') as fh:            # as GET /api/items has it: the hand-made looks (1.58.0: the generated
+                json.dump(L.read(save(), lazy=True), fh)   # ones come once, GET /api/charlooks/presets; test_npcall_158)
             proc = nodescript.run(['node', '-e', PAGE_JS, str(ROOT / 'ui' / 'app.js'), f], capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         r = json.loads(proc.stdout)
