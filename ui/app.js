@@ -12815,11 +12815,20 @@
   };
   // a car being added as a police look: its row's model (gaCarKey finds the look's picture)
   const gaPickModel = (m, a) => (m && a?.police ? {...m, policeRow: true, variant: a.variant || undefined} : m);
-  const gaPic = (m, cls = 'pic', so = null, v = null) => {
-    // a standout's own PS5 photo comes first: it shows the car as the game paints it, which its parts record (all a
-    // render has) doesn't say; the render is for the standouts without one
+  const GA_GTABASE_IMAGES = window.GA_GTABASE_IMAGES || {};
+  const gaPic = (m, cls = 'pic', so = null, v = null, imageEntry = so || v) => {
+    // A GTA Base image is used only for a card whose exact variant name matched its catalogue card. The prior
+    // Save Garage image stays on the element as a delegated error fallback and the card still opens its preview.
     const photo = so?.image ? `art/standouts/${esc(so.image)}` : '';
-    const key = photo ? '' : gaCarKey(m, so, v), title = so?.name || m?.label || m?.name || m?.model || '', sub = m?.class ? gaClass(m.class) : '';
+    const key = photo ? '' : gaCarKey(m, so, v), title = imageEntry?.name || so?.name || m?.label || m?.name || m?.model || '', sub = m?.class ? gaClass(m.class) : '';
+    const catalog = imageEntry && GA_GTABASE_IMAGES[`${imageEntry.model}:${imageEntry.preset}`];
+    if (catalog) {
+      const C = S.models3d.manifest?.carpics;
+      const fallback = photo || (key && C ? `${C.dir}${key}-640.webp` : '');
+      const art = !fallback && gaArt(m);
+      const fallbackSrc = fallback || (art ? `art/vehicles/${art[1]}` : '');
+      return `<button type="button" class="${cls} pic-btn${key ? ' is-render' : ''}" data-act="art-preview" data-kind="vehicle" data-src="${esc(catalog)}" data-title="${esc(title)}" data-sub="${esc(sub)}" aria-label="${esc(T(`Preview ${title}`))}"><img data-gtabase-image data-fallback-src="${esc(fallbackSrc)}" src="${esc(catalog)}" alt="" width="320" height="180" loading="lazy" decoding="async"></button>`;
+    }
     if (key) {
       const big = esc(`${S.models3d.manifest.carpics.dir}${key}-640.webp`);
       return `<button type="button" class="${cls} pic-btn is-render" data-act="art-preview" data-kind="vehicle" data-src="${big}" data-title="${esc(title)}" data-sub="${esc(sub)}" aria-label="${esc(T(`Preview ${title}`))}">${gaCarImg(key, cls)}</button>`;
@@ -12832,7 +12841,7 @@
   // a car's way into the Mod shop (the Garage's 3D editor): a parked car by its record ('v:<key>'), any model to try
   // (in a card's actions it shows the wrench alone, styles.css: the title is its tooltip, the label stays for screen readers)
   // 1.57.0 (studiomerge): the Mod shop is the Car Editor Studio, so the button opens the studio on the car
-  const geBtn = (id, label) => `<button type="button" class="btn small quiet ge-open" data-act="ge-open" data-car="${esc(id)}" title="Car Editor Studio"${label ? ` aria-label="${esc(`${T('Car Editor Studio')}: ${label}`)}"` : ''}>${ic('wrench')}<span class="btn-lbl">Car Editor Studio</span></button>`;
+  const geBtn = (id, label) => `<button type="button" class="btn small quiet ge-open" data-act="ge-open" data-car="${esc(id)}" title="Car Editor BETTER"${label ? ` aria-label="${esc(`Car Editor BETTER: ${label}`)}"` : ''}>${ic('wrench')}<span class="btn-lbl">Car Editor BETTER</span></button>`;
   // a model's picture alone (inside another button: the Mod shop's car cards), or its class icon
   const gaPicImg = (m, v = null) => { const key = gaCarKey(m, null, v); if (key) return gaCarImg(key, 'ge-card-pic', ' class="ge-card-pic is-render"');
     const x = gaArt(m); return x ? `<img class="ge-card-pic" src="art/vehicles/${esc(x[1])}" alt="" width="${x[2]}" height="${x[3]}" loading="lazy" decoding="async">` : `<span class="ge-card-pic is-fallback">${ic(gaIcon(m))}</span>`; };
@@ -13559,8 +13568,9 @@
       ['mine', 'Your garages', 'car', nf.format(totalCars), mineStaged],
       // 1.57.0 (studiomerge): one car editor. The Mod shop's tab is gone: its slots, Force, plate, Parts from other cars,
       // paint and tint are in the Car Editor Studio (expcodes' fork), which counts the cars both of them changed
-      ['merge', 'Car Editor Studio', 'wrench', nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {}), ...Object.keys(g.finish || {}), ...Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length)]).size
-        + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],   // EXPCODES' FORK
+      ['merge', 'Save Garage 1.59.5', 'wrench', nf.format(geCars(s, plan).length), new Set([...Object.keys(g.mods || {}), ...Object.keys(g.swaps || {}), ...Object.keys(g.finish || {}), ...Object.keys(g.mm || {}).filter(k => Object.keys(g.mm[k] || {}).length)]).size
+        + Object.values(g.add).filter(a => (a.mods && Object.keys(a.mods).length) || gaSirenOk(a.siren)).length],
+      ['mymods', 'My Mods v1.56.0-mymods.3', 'sparkles', nf.format(geCars(s, plan).length)],
       ['trunks', 'Trunks', 'trunk', nf.format((G.vehicles || []).filter(v => (v.trunk?.size || 0) > 0).length), Object.keys(g.trunks || {}).length + Object.values(g.add || {}).filter(a => a?.trunkEdit).length],
       ['add', 'Add a car', 'plus', nf.format(visCatalog), addPicks, addActive],
       ['police', 'Police & emergency', 'wanted', nf.format((G.policeLooks || []).length), polPicks],
@@ -13869,7 +13879,7 @@
       row('<span>Spot</span>', at(v.spotId), at(mvTo));
     }
     const nMods = k ? geChangedN(file, k) : 0;
-    if (nMods) rows.push(`<div><dt><span>Car Editor Studio</span></dt><dd><span class="ga3-now">${esc(nMods === 1 ? '1 part changed' : `${nf.format(nMods)} parts changed`)}</span></dd></div>`);
+    if (nMods) rows.push(`<div><dt><span>Car Editor BETTER</span></dt><dd><span class="ga3-now">${esc(nMods === 1 ? '1 part changed' : `${nf.format(nMods)} parts changed`)}</span></dd></div>`);
     return rows.length ? `<dl class="ga3-diff" aria-label="${esc(T('Changes waiting'))}">${rows.join('')}</dl>` : '';
   }
   // how to fix a tracker a mod shop refuses (gaTrackerNote says what is wrong and stays as the tests run it)
@@ -14907,7 +14917,7 @@
     // a mission look's configuration number is the mission version's: its 3D view is that version's model, if there is one
     const m3 = v.mission ? (m ? gaM3d({...m, model: v.mission}, v.config) : '') : gaM3d(m, v.config);
     return `<li class="ga-card${picked ? ' on' : ''}">
-          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', v.look || v.game || v.called || v.mission ? null : v)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
+          <div class="ga-card-media">${gaPic(m || {model: v.model}, 'ga-card-pic', v.look || v.game || v.called || v.mission ? null : v, null, v)}${picked ? `<div class="ga-card-badges"><span class="wd-tag ga-tag--picked">${esc(`${nf.format(picked)} picked`)}</span></div>` : ''}</div>
           <div class="ga-card-body"><span class="nm" data-no-i18n>${esc(v.name)}</span>
             <span class="sub"><span>Base model:</span> <span data-no-i18n>${esc(m?.label || m?.name || v.model)}</span>${m ? ` · <span>${esc(gaClass(m.class))}</span>` : ''}</span>
             <div class="ga-card-tags">${tags}</div>${note}</div>
@@ -15979,7 +15989,7 @@
   function mmEditor(s, plan) {
     if (ST.on) return stEditor(s, plan);   // EXPCODES' FORK: CAR EDITOR STUDIO, over Merge Cars
     const G = S.garage[s.file], E = S.ga.ge, cars = geCars(s, plan), expOn = gaExpOn(s.file), X = gaIndex(G);
-    const head = `<div class="section-head"><h3>Workbench</h3>${riskTag('experimental')}<button type="button" class="btn small primary st-enter-b" data-act="st-enter">${ic('sparkles')}Open Car Editor Studio</button><a class="btn small" href="studio.html">Open 3D Car Studio</a>
+    const head = `<div class="section-head"><h3>Workbench</h3>${riskTag('experimental')}<button type="button" class="btn small primary st-enter-b" data-act="st-enter">${ic('sparkles')}Open Car Editor BETTER</button><a class="btn small" href="studio.html">Open 3D Car Studio</a>
       <p>Put parts from any GTA VI vehicle on your car and see it in 3D first. The car’s own parts, its plate and Force are in the Car Editor Studio.</p>
       <p class="callout warn ge-exp" id="ge-exp">${esc(T(GE_EXP))}</p></div>`;
     if (!cars.length) return geEditor(s, plan);   // 1.57.0 (studiomerge): the studio's own empty state, with Add a car
@@ -16150,7 +16160,8 @@
   // (ui/studio/studio-cars.json, tools/gen_studiocars.py). Left out: merge in 3D on the fork's separately downloaded
   // high-quality car files, the fork's SGT share codes and its Import 3D models.
   const ST = {on: false, from: '', cat: 'body', slot: '', q: '', y: 0, back: 0, all: false, hist: [], fut: [], toast: null,
-    ch: 0, light: '', g: false, gq: '', gOpen: '', gAll: false, gOwn: false, gNo3d: false, find: null};   // EXPCODES' FORK: the high-quality studio's own (stEditorHq)
+    ch: 0, light: '', g: false, gq: '', gOpen: '', gAll: false, gOwn: false, gNo3d: false, find: null,
+    editorVersion: (() => { try { return localStorage.getItem('sg-car-editor-version') || 'auto'; } catch { return 'auto'; } })()};   // EXPCODES' FORK: the high-quality studio's own (stEditorHq)
   const ST_MINE = 'A pick here is the Mod shop’s own edit and is written the same way. Keep a backup of your save.';
   const ST_CATS = [['car', 'Car', 'car'], ['presets', 'Presets', 'sparkles'], ['paint', 'Paint', 'palette'], ['wheels', 'Wheels', 'gauge'], ['body', 'Body', 'car'],
     ['lights', 'Lights', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['trunk', 'Trunk', 'trunk'], ['merge', 'Merge', 'plus'], ['more', 'More', 'sliders']];
@@ -16197,6 +16208,9 @@
     ...(car.kind === 'car' && gaDraft(s.file).finish?.[car.v.key] ? ['paint:finish'] : [])]).size;
   function stEditor(s, plan) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
+    const versionSwitch = () => `<div class="st-version-switch" role="group" aria-label="${esc(T('Version'))}">
+      ${[['auto', 'Automatic'], ['savegarage', 'Save Garage 1.59.5'], ['mymods156', 'My Mods v1.56.0-mymods.3']].map(([key, label]) => `<button type="button" class="st-version-b${ST.editorVersion === key ? ' is-on' : ''}" data-act="st-version" data-version="${key}" aria-pressed="${ST.editorVersion === key}">${esc(T(label))}</button>`).join('')}
+    </div>`;
     if (!cars.length) { ST.on = false; return geEditor(s, plan); }
     if (!cars.some(c => c.id === E.sel)) E.sel = cars[0].id;
     E.want = true;
@@ -16354,7 +16368,7 @@
     return `<div class="group ge st" data-st>
       <header class="st-top">
         <button type="button" class="st-icon" data-act="st-exit" aria-label="${esc(T('Close the studio'))}" title="${esc(T('Close the studio'))}">${ic('x')}</button>
-        <span class="st-brand">${esc(T('Car Editor Studio'))}</span>${PM_BADGE}${riskTag('experimental')}
+        <span class="st-brand">${ST.hqWay ? 'Car Editor BETTER' : 'Save Garage 1.59.5'}</span>${PM_BADGE}${riskTag('experimental')}
         ${typeof stHqBar === 'function' ? stHqBar(s, car, 'brand') : ''}
         <span class="st-title"><b data-no-i18n>${esc(car.label)}</b><span class="st-kicker">${esc(car.where)}</span>${pills}</span>
         <span class="st-sp"></span>
@@ -16371,13 +16385,13 @@
         <p class="st-msg${GE.err ? ' is-err' : ''}" role="status" aria-live="polite">${esc(GE.msg)}</p>
         ${toast}
       </section>
-      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${typeof stHqBar === 'function' ? stHqBar(s, car, 'search') : ''}${stTipsOn() ? stTips() : ''}${expNudge}
+      <aside class="st-panel">${versionSwitch()}<nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>${typeof stHqBar === 'function' ? stHqBar(s, car, 'search') : ''}${stTipsOn() ? stTips() : ''}${expNudge}
         ${panel}</aside>
     </div>`;
   }
   // 1.57.1 FIRST OPEN (Discord: "idk how to use in new ui"): a short card on how the studio works, on top of its sections
   // until Got it (kept in localStorage, so once per computer), and again from the (i) button in the top bar
-  const ST_TIPS_KEY = 'save-garage-studio-tips', ST_TIPS_H = 'How the Car Editor Studio works';
+  const ST_TIPS_KEY = 'save-garage-studio-tips', ST_TIPS_H = 'How the Car Editor BETTER works';
   const stTipsOn = () => { if (ST.tips == null) { try { ST.tips = localStorage.getItem(ST_TIPS_KEY) !== '1'; } catch { ST.tips = true; } } return ST.tips; };
   const stTips = () => `<section class="st-tips" aria-labelledby="st-tips-h"><h4 class="st-gh"><span id="st-tips-h">${ic('info')}${esc(T(ST_TIPS_H))}</span>
       <button type="button" class="st-chip st-gh-act st-tips-ok" data-act="st-tips-ok">${ic('check')}${esc(T('Got it'))}</button></h4>
@@ -16435,7 +16449,7 @@
         ${st.size ? `<div class="st-card-v" data-no-i18n>${nf.format(st.slots.length)} / ${nf.format(st.size)}</div>` : ''}
         ${st.dirty ? `<div class="st-card-s">${esc(T('Trunk changes wait for Save edits.'))}</div>` : ''}</div>
       <button type="button" class="st-row st-trunk-go" data-act="st-exit" data-to="trunks" data-guid="${esc(v.guid)}"><span class="st-row-n">${ic('trunk')}${esc(T(st.size ? 'Edit this car’s trunk' : 'Give this car a trunk'))}</span><span class="st-row-v">${esc(T('Opens the Trunks tab'))}</span>${ic('chevron-right')}</button>
-      <p class="st-note">${esc(T('The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor Studio, next to it, brings you back here.'))}</p>`;
+      <p class="st-note">${esc(T('The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor BETTER, next to it, brings you back here.'))}</p>`;
   }
   // Show details: each slot's game name and the part hashes, for a bug report (never translated; the Mod shop's)
   function stDetails(s, car) {
@@ -17159,6 +17173,12 @@
   function stAct(b) {
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
+    if (a === 'st-version') {
+      const version = ['auto', 'savegarage', 'mymods156'].includes(b.dataset.version) ? b.dataset.version : 'auto';
+      ST.editorVersion = version; ST.g = false; ST.all = false; ST.slot = ''; ST.ch = 0; ST.cat = 'body'; ST.q = ''; ST.y = 0;
+      try { localStorage.setItem('sg-car-editor-version', version); } catch { /* private storage */ }
+      geRefresh(); return;
+    }
     // EXPCODES' FORK: the high-quality studio's clicks (stActHq), and its buttons on this one
     if (a !== 'st-enter' && a !== 'st-exit' && (ST.hqWay || ['st-addcar', 'st-carbon-at', 'st-chclose', 'st-chopen', 'st-dec', 'st-fav', 'st-gall', 'st-gcar', 'st-gclose', 'st-gno3d', 'st-gown', 'st-hand', 'st-help', 'st-hsec', 'st-hq-close', 'st-hq-go', 'st-hq-import', 'st-hq-later', 'st-hq-open', 'st-hq-path', 'st-light', 'st-liv-all', 'st-light-pick', 'st-noop', 'st-rz-all', 'st-rz-roll', 'st-swmode'].includes(a)) && typeof stActHq === 'function') { stActHq(b); return; }
     const keepY = () => { const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0; };
@@ -17325,10 +17345,10 @@
   // written by the same code (geSelect, geAct, gaPlateCtl) as before. Without a car to edit, the studio's tab says so
   function geEditor(s, plan) {
     if (ST.on) return stEditor(s, plan);   // EXPCODES' FORK: CAR EDITOR STUDIO
-    const head = `<div class="section-head"><h3>Car Editor Studio</h3>${riskTag('experimental')}
+    const head = `<div class="section-head"><h3>Car Editor BETTER</h3>${riskTag('experimental')}
       <p>${esc(T(ST_LEAD))}</p></div>`;
     if (!geCars(s, plan).length) return `<div class="group ge">${head}<div class="empty">${ic('car')}<p>No car in your garages yet.</p><div class="row"><button type="button" class="btn small primary" data-act="ga-sub" data-sub="add">${ic('plus')}Add a car</button></div></div></div>`;
-    return `<div class="group ge">${head}<div class="row"><button type="button" class="btn primary st-enter-b" data-act="st-enter">${ic('sparkles')}Open Car Editor Studio</button></div></div>`;
+    return `<div class="group ge">${head}<div class="row"><button type="button" class="btn primary st-enter-b" data-act="st-enter">${ic('sparkles')}Open Car Editor BETTER</button><a class="btn" href="studio.html">${ic('car')}Open 3D Car Studio (OG)</a></div></div>`;
   }
   const ST_LEAD = 'Your cars in 3D, with every part, livery, plate, wheel and finish the game has for them, and parts from other cars. Parts and liveries are written into the car when you save; paint and tint are shown only.';
   // ---- EXPCODES' FORK: HIGH-QUALITY CARS. The high-quality car files on this computer (ui/mm-hq, brought in by Import 3D
@@ -18199,6 +18219,9 @@
   }
   function stEditorHq(s, plan) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
+    const versionSwitch = () => `<div class="st-version-switch" role="group" aria-label="${esc(T('Version'))}">
+      ${[['auto', 'Automatic'], ['savegarage', 'Save Garage 1.59.5'], ['mymods156', 'My Mods v1.56.0-mymods.3']].map(([key, label]) => `<button type="button" class="st-version-b${ST.editorVersion === key ? ' is-on' : ''}" data-act="st-version" data-version="${key}" aria-pressed="${ST.editorVersion === key}">${esc(T(label))}</button>`).join('')}
+    </div>`;
     if (!cars.length) { ST.on = false; return geEditor(s, plan); }
     if (ST.help == null) { try { ST.help = localStorage.getItem('sg-st-help') === '1'; ST.swList = localStorage.getItem('sg-st-swlist') === '1'; } catch { ST.help = false; } }
     if (!cars.some(c => c.id === E.sel)) E.sel = cars[0].id;
@@ -18327,7 +18350,7 @@
     return `<div class="group ge st${ST.help ? ' st-help' : ''}" data-st>
       <header class="st-top">
         <button type="button" class="st-icon" data-act="st-exit" aria-label="${esc(T('Close the studio'))}" title="${esc(T('Close the studio'))}">${ic('x')}</button>
-        <span class="st-brand">${esc(T('Car Editor Studio'))}</span>${PM_BADGE}${riskTag('experimental')}
+        <span class="st-brand">${ST.hqWay ? 'Car Editor BETTER' : 'Save Garage 1.59.5'}</span>${PM_BADGE}${riskTag('experimental')}
         <button type="button" class="st-impb" data-act="st-hq-open" title="${esc(T('Bring in the high-quality 3D car files from this computer: a folder or a zip such as mm-hq.zip'))}">${ic('upload')}${esc(T('Import 3D models'))}</button>
         <span class="st-title"><b data-no-i18n>${esc(car.label)}</b><span class="st-kicker">${esc(car.where)}</span>${pills}</span>
         <span class="st-sp"></span>
@@ -18346,7 +18369,7 @@
         ${GE.basic && !GE.msg ? `<p class="st-basic">${esc(T('Basic model while wheels from another vehicle are on, so they show'))}</p>` : ''}
         ${toast}
       </section>
-      <aside class="st-panel"><nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
+      <aside class="st-panel">${versionSwitch()}<nav class="st-rail" aria-label="${esc(T('Sections'))}">${rail}</nav>
         <div class="st-gbar"><label class="st-search st-gsearch${ST.g ? ' is-on' : ''}">${ic('search')}<input type="search" id="st-gq" data-st-gq value="${esc(ST.gq || '')}" placeholder="${esc(T('Search every part of every vehicle: skull, tow hook, roof rack…'))}" aria-label="${esc(T('Search every part of every vehicle'))}" autocomplete="off" spellcheck="false"></label><button type="button" class="st-helpb${ST.help ? ' is-on' : ''}" data-act="st-help" aria-pressed="${!!ST.help}" aria-label="${esc(T('Explanations in full'))}" title="${esc(T('Explanations: one line each, or in full. A click on one opens just that one.'))}">?</button></div>
         ${panel}</aside>
       ${ST.imp ? `<div class="st-imp" data-st-imp>${stImpUi()}</div>` : stImpAsk()}
@@ -20154,7 +20177,8 @@
   function stHqWay(s, car) {
     const was = ST.hqWay;
     ST.hqHas = !!car && !!mmHqCar(car.model);
-    ST.hqWay = !!car && !!(mmHqSpec(s.file, car) || ST.g || ST.imp || ST.cat === 'discover');
+    const available = !!car && !!(mmHqSpec(s.file, car) || ST.g || ST.imp || ST.cat === 'discover');
+    ST.hqWay = !!car && (ST.editorVersion === 'mymods156' || (ST.editorVersion === 'auto' && available));
     if (ST.hqWay && ST.cat !== 'view' && !ST_CATS_HQ.some(([k]) => k === ST.cat)) ST.cat = 'body';
     if (was != null && was !== ST.hqWay) {
       (ST.hk ||= {})[was ? 'hq' : 'std'] = [ST.hist, ST.fut];
@@ -21005,7 +21029,7 @@
       const list = Object.entries(set).map(([k, m]) => m.perf ? `<li>${esc(m.name)} (performance) <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
         : m.leftover ? `<li>Leftovers from earlier merges: ${m.drop.length} parts come off when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.saved ? `<li>Saved before: ${m.put?.length || 0} parts on, ${m.drop?.length || 0} off <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Undo</button></li>`
-        : m.ch ? `<li><span>${esc(T('Car Editor Studio list'))}</span> <span data-no-i18n>${esc(stSlotText({slot: m.ch, label: ST_SLOT_NAMES[m.ch] || GE_SLOT[m.ch] || '', extra: true, hash: /^[0-9a-f]{8}$/.test(m.ch)}))}</span> <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
+        : m.ch ? `<li><span>${esc(T('Car Editor BETTER list'))}</span> <span data-no-i18n>${esc(stSlotText({slot: m.ch, label: ST_SLOT_NAMES[m.ch] || GE_SLOT[m.ch] || '', extra: true, hash: /^[0-9a-f]{8}$/.test(m.ch)}))}</span> <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`
         : m.clean ? `<li>Start fresh: ${m.drop.length} parts from other cars come off${m.put?.length ? `, ${m.put.length} of its own back` : ''} when you save <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Keep them</button></li>`
         : m.test ? `<li>Test: <code>${esc(m.name)}</code></li>`
         : `<li><span data-no-i18n>${esc(nm(m.from))}</span>: ${esc(m.kit != null ? `lights, siren and extras ${m.kit}` : G3D_MOD_SYNC.slotLabel(G[m.from], m.slot))} <button type="button" class="btn small quiet" data-act="pm-del" data-k="${esc(k)}">${ic('trash')}Take off</button></li>`).join('');
@@ -22042,7 +22066,7 @@
     ...Object.entries(g.swaps || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Parts from other cars (experimental): ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} slot${Object.keys(m).length === 1 ? '' : 's'}`}; }),
     // 1.57.0 PAINT FINISH (experimental)
     ...Object.entries(g.finish || {}).map(([k, it]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Paint finish (experimental): ${v ? name(v.model) : k}`, value: v?.paintFinish?.item ? geFinishName(file, v.paintFinish.item) : '', newValue: geFinishName(file, it)}; }),
-    ...Object.entries(g.mm || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Car Editor Studio: ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} merge${Object.keys(m).length === 1 ? '' : 's'}`}; }),   // EXPCODES' FORK
+    ...Object.entries(g.mm || {}).filter(([, m]) => m && Object.keys(m).length).map(([k, m]) => { const v = (G.vehicles || []).find(x => x.key === k); return {label: `Car Editor BETTER: ${v ? name(v.model) : k}`, value: '', newValue: `${Object.keys(m).length} merge${Object.keys(m).length === 1 ? '' : 's'}`}; }),   // EXPCODES' FORK
     ...Object.entries(g.owners || {}).map(([k, ow]) => { const v = (G.vehicles || []).find(x => x.key === k || gaLooseId(x) === k); return {label: `Registered to: ${v ? name(v.model) : k}`, value: gaOwnerLabel(v?.owner), newValue: gaOwnerLabel(ow)}; }),
     ...[...gaMoveSim(file).final].map(([from, to]) => { const v = (G.vehicles || []).find(x => x.spotId === from);
       return {label: `Vehicle moved (experimental): ${v ? name(v.model) : from}`, value: gaSpotWords(file, from), newValue: gaSpotWords(file, to)}; }),
@@ -25788,8 +25812,8 @@
     ['Tracker removal', [W_EDIT, W_GA, 'Your garages'], 'tracker red tag mamba randy', {tab: 'garage', ga: 'mine', find: 'Tracker removal'}],
     ['Change a car: plate, upgrades, remove or replace', [W_EDIT, W_GA, 'Your garages'], 'customize customise plate licence license turbo nitrous transmission upgrade remove replace delete car', {tab: 'garage', ga: 'mine', find: 'Change this car'}],
     ['Add a car to a free spot', [W_EDIT, W_GA, 'Your garages'], 'empty spot free spot park add car here', {tab: 'garage', ga: 'mine', find: 'Add a car here'}],
-    ['Car Editor Studio', [W_EDIT, W_GA], 'mod shop mods livery underglow neon wheels rims spoiler bumper tint paint plate tuning', {tab: 'garage', ga: 'studio'}],
-    ['Paint finish', [W_EDIT, W_GA, 'Car Editor Studio'], 'paint finish type holographic hologram rainbow chameleon colour color shift flip flop pearlescent iridescent glitter giorgio zorrusso', {tab: 'garage', ga: 'studio', stcat: 'paint', find: 'Paint finish'}],
+    ['Car Editor BETTER', [W_EDIT, W_GA], 'mod shop mods livery underglow neon wheels rims spoiler bumper tint paint plate tuning', {tab: 'garage', ga: 'studio'}],
+    ['Paint finish', [W_EDIT, W_GA, 'Car Editor BETTER'], 'paint finish type holographic hologram rainbow chameleon colour color shift flip flop pearlescent iridescent glitter giorgio zorrusso', {tab: 'garage', ga: 'studio', stcat: 'paint', find: 'Paint finish'}],
     ['Add a car', [W_EDIT, W_GA], 'add car vehicle new spawn bike pulsebike rocket bike', {tab: 'garage', ga: 'add'}],
     ['Police & emergency', [W_EDIT, W_GA], 'police cop vcpd sheriff fire ems ambulance lights siren unmarked police spec montagne riot', {tab: 'garage', ga: 'police'}],
     ['Edition & Special', [W_EDIT, W_GA], 'edition standout special planes helicopters tank rhino lazer caracara pulsebike rocket bike', {tab: 'garage', ga: 'special'}],
@@ -27446,6 +27470,25 @@
     const recent = e.target.open && e.target.querySelector?.(':scope > section [data-local-recent]');
     if (recent && !recent.dataset.filled) showRecent(recent);
   }, true);
+  // A failed catalogue thumbnail falls back to the exact Save Garage preview it replaced. Capture the image error
+  // here instead of using an inline onerror attribute (the page's CSP disallows inline handlers).
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-gtabase-image')) return;
+    img.removeAttribute('data-gtabase-image');
+    const fallback = img.dataset.fallbackSrc, button = img.closest('button[data-act="art-preview"]');
+    img.removeAttribute('data-fallback-src');
+    if (fallback) {
+      img.removeAttribute('srcset');
+      img.src = fallback;
+      if (button) { button.dataset.src = fallback; button.classList.remove('is-render'); }
+    } else {
+      img.remove();
+      button?.removeAttribute('data-act');
+      button?.removeAttribute('data-src');
+      button?.classList.add('is-fallback');
+    }
+  }, true);
   // forms are handled by their buttons: none submits the page (the Content-Security-Policy allows no inline handler)
   document.addEventListener('submit', e => {
     const f = e.target;
@@ -28285,9 +28328,8 @@
       const g = gaDraft(s.file), list = () => { const m = $('#ga-models'); if (m) m.innerHTML = gaModelList(s, gaPlan(s.file), gaCanAdd(s.file, gaPlan(s.file))); };
       if (a === 'ga-sub') {
         const sub = b.dataset.sub;
-        // EXPCODES' FORK 1.57.0 (update 2): the Car Editor Studio tab opens the studio; Done goes back to Your
-        // garages, and the Merge Cars Workbench is a link under the studio's More
-        if ((sub === 'merge' || sub === 'studio') && !ST.on) { stOpen(S.ga.sub); gaRender(); return; }   // 1.57.0: the Mod shop's way in too
+        if (sub === 'mymods') { stLookPick('mymods'); if (!ST.on) stOpen(S.ga.sub); gaRender(); return; }
+        if ((sub === 'merge' || sub === 'studio') && !ST.on) { stLookPick('sg'); stOpen(S.ga.sub); gaRender(); return; }   // 1.57.0: the Mod shop's way in too
         if (['mine', 'merge', 'trunks', 'add', 'police', 'special', 'props', 'share'].includes(sub)) { if (ST.on) { ST.on = false; document.body.classList.remove('st-open'); } S.ga.sub = sub; gaRender(); $(`#ga-tab-${sub}`)?.focus({preventScroll: true}); }
         return;
       }

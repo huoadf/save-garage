@@ -225,12 +225,16 @@ class StudioMergeWiring(unittest.TestCase):
     def test_one_editor(self):
         tabs = self._fn_body('gaSubTabs')
         self.assertNotIn("'Mod shop'", tabs)
-        self.assertIn("['merge', 'Car Editor Studio', 'wrench'", tabs)
+        self.assertIn("['merge', 'Car Editor BETTER', 'wrench'", tabs)
         self.assertNotIn("sub === 'studio' ? geEditor", self.app)
         garage = self._fn_body('panelGarage')
         self.assertIn("if (S.ga.sub === 'studio') { if (!ST.on) stOpen('mine'); else S.ga.sub = 'merge'; }", garage)
+        self.assertIn('data-act="st-version"', self.app)
+        self.assertIn("ST.editorVersion === 'mymods156'", self.app)
+        self.assertIn("'Save Garage 1.59.5'", self.app)
+        self.assertIn("'My Mods v1.56.0-mymods.3'", self.app)
         # Find a feature: the Mod shop's words find the studio
-        self.assertRegex(self.app, r"\['Car Editor Studio', \[W_EDIT, W_GA\], 'mod shop [^']*', \{tab: 'garage', ga: 'studio'\}\]")
+        self.assertRegex(self.app, r"\['Car Editor BETTER', \[W_EDIT, W_GA\], 'mod shop [^']*', \{tab: 'garage', ga: 'studio'\}\]")
         # the Mod shop's page is gone; geEditor is the studio's way in and its empty state
         ed = self._fn_body('geEditor')
         self.assertIn('if (ST.on) return stEditor(s, plan);', ed)

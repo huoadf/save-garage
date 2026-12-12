@@ -110,7 +110,7 @@ class Wiring(unittest.TestCase):
     def test_tab_opens_the_studio_and_done_goes_home(self):
         # 1.57.0 (studiomerge): the one car editor's tab (the Mod shop's way in too) opens the studio; Done goes back to
         # the tab it was opened from (Your garages from the tab bar)
-        self.assertIn("['merge', 'Car Editor Studio', 'wrench'", self.app)
+        self.assertIn("['merge', 'Car Editor BETTER', 'wrench'", self.app)
         self.assertIn("if ((sub === 'merge' || sub === 'studio') && !ST.on) { stOpen(S.ga.sub); gaRender(); return; }", self.app)
         self.assertIn("if (!ST.on) ST.from = ST_BACK.includes(sub) ? sub : 'mine';", self.app)
         self.assertIn("['plate', 'Plate', 'tag'], ['trunk', 'Trunk', 'trunk'], ['merge', 'Merge', 'plus'], ['more', 'More', 'sliders']]", self.app)   # 1.57.1: Trunk

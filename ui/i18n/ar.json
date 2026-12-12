@@ -9542,5 +9542,17 @@
 "Pick Save Garage’s python.exe: in the folder Save Garage is installed in, open app, then python.": "اختر ملف python.exe الخاص بـ Save Garage: في المجلد المثبّت فيه Save Garage، افتح app، ثم python.",
 "To set the network to Private, open Settings, then Network & internet. Choose Wi-Fi or Ethernet, pick your network, and set Network profile type to Private.": "لضبط الشبكة على «خاصة»، افتح «الإعدادات»، ثم «الشبكة والإنترنت». اختر Wi-Fi أو Ethernet، واختر شبكتك، واضبط «نوع ملف تعريف الشبكة» على «خاصة».",
 "Running Save Garage as administrator isn’t needed. Only Allow Save Garage through Windows Firewall asks for administrator rights, and Windows asks you first.": "لا حاجة إلى تشغيل Save Garage كمسؤول. وحده «السماح لـ Save Garage عبر جدار حماية Windows» يطلب صلاحيات المسؤول، ويسألك Windows أولًا.",
-"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "في Windows، اضبط شبكتك المنزلية على «خاصة»، واختر «السماح لـ Save Garage عبر جدار حماية Windows» في خطوة «إقران»."
+"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "في Windows، اضبط شبكتك المنزلية على «خاصة»، واختر «السماح لـ Save Garage عبر جدار حماية Windows» في خطوة «إقران».",
+"Car Editor BETTER": "Car Editor BETTER",
+"Car Editor BETTER list": "قائمة استوديو تعديل السيارات",
+"Confirmed on a PS5. Engine stages, other transmission levels, KERS and visual parts are in the Car Editor BETTER: experimental, not tested on a PS5.": "مؤكَّد على PS5. مراحل المحرك ومستويات ناقل الحركة الأخرى وKERS والقطع الظاهرة موجودة في Car Editor BETTER: تجريبي، لم يُختبَر على PS5.",
+"How the Car Editor BETTER works": "كيف يعمل Car Editor BETTER",
+"Open Car Editor BETTER": "فتح Car Editor BETTER",
+"Put parts from any GTA VI vehicle on your car and see it in 3D first. The car’s own parts, its plate and Force are in the Car Editor BETTER.": "ضع قطعًا من أي مركبة في GTA VI على سيارتك وشاهدها بثلاثة أبعاد أولًا. قطع السيارة نفسها ولوحتها وفرض أي قطعة موجودة في Car Editor BETTER.",
+"Select Change this car to change a parked car’s plate or add Turbo, Transmission and Nitrous, tested on a PS5. A plate takes up to 3 letters or numbers on each side of the state emblem. New body parts and liveries are in the Car Editor BETTER.": "اختر «غيّر هذه السيارة» لتغيير لوحة سيارة مركونة أو إضافة التوربو وناقل الحركة والنيتروز، مُختبَر على PS5. تتسع اللوحة لثلاثة أحرف أو أرقام على كل جانب من شعار الولاية. القطع الجديدة للهيكل والطلاءات موجودة في Car Editor BETTER.",
+"The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor BETTER, next to it, brings you back here.": "حجم صندوق الأمتعة وحقائبه وما فيها تُغيَّر في تبويب صناديق السيارات. يعيدك Car Editor BETTER، بجانبه، إلى هنا.",
+"Turbo, transmission and nitrous can be added to parked cars under Your garages, tested on a PS5. In the Car Editor BETTER, parked cars and cars you add here can also take engine stages, transmission levels and boost: experimental, not tested on a PS5.": "يمكن إضافة التوربو وناقل الحركة والنيتروز إلى السيارات المركونة من مرائبك، مُختبَر على PS5. في Car Editor BETTER يمكن أيضًا للسيارات المركونة والسيارات التي تضيفها هنا أن تأخذ مراحل المحرك ومستويات ناقل الحركة والتعزيز: تجريبي، لم يُختبَر على PS5.",
+"Automatic": "Automatic",
+"My Mods v1.56.0-mymods.3": "My Mods v1.56.0-mymods.3",
+"Save Garage 1.59.5": "Save Garage 1.59.5"
 }

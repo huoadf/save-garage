@@ -9542,5 +9542,17 @@
 "Pick Save Garage’s python.exe: in the folder Save Garage is installed in, open app, then python.": "選擇 Save Garage 的 python.exe：在 Save Garage 的安裝資料夾中，依序開啟 app、python。",
 "To set the network to Private, open Settings, then Network & internet. Choose Wi-Fi or Ethernet, pick your network, and set Network profile type to Private.": "要把網路設為「私人」，請打開設定，然後進入「網路和網際網路」。選擇「Wi-Fi」或「乙太網路」，選擇你的網路，然後把「網路設定檔類型」設為「私人」。",
 "Running Save Garage as administrator isn’t needed. Only Allow Save Garage through Windows Firewall asks for administrator rights, and Windows asks you first.": "不需要以系統管理員身分執行 Save Garage。只有「允許 Save Garage 透過 Windows 防火牆」會請求系統管理員權限，而且 Windows 會先詢問你。",
-"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "在 Windows 上，把家用網路設為「私人」，然後在「配對」步驟中選擇「允許 Save Garage 透過 Windows 防火牆」。"
+"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "在 Windows 上，把家用網路設為「私人」，然後在「配對」步驟中選擇「允許 Save Garage 透過 Windows 防火牆」。",
+"Car Editor BETTER": "Car Editor BETTER",
+"Car Editor BETTER list": "Car Editor BETTER 列表",
+"Confirmed on a PS5. Engine stages, other transmission levels, KERS and visual parts are in the Car Editor BETTER: experimental, not tested on a PS5.": "已在 PS5 上確認。引擎等級、其他變速箱等級、KERS 和外觀零件在 Car Editor BETTER 中：實驗性，尚未在 PS5 上測試。",
+"How the Car Editor BETTER works": "Car Editor BETTER 使用方式",
+"Open Car Editor BETTER": "開啟 Car Editor BETTER",
+"Put parts from any GTA VI vehicle on your car and see it in 3D first. The car’s own parts, its plate and Force are in the Car Editor BETTER.": "把任何 GTA VI 車輛的零件裝到你的車上，並先在 3D 中查看。車輛本身的零件、車牌和強制安裝任意零件都在 Car Editor BETTER 中。",
+"Select Change this car to change a parked car’s plate or add Turbo, Transmission and Nitrous, tested on a PS5. A plate takes up to 3 letters or numbers on each side of the state emblem. New body parts and liveries are in the Car Editor BETTER.": "選擇「更改這輛車」可以更改停放車輛的車牌，或新增渦輪增壓、變速箱和氮氣加速，已在 PS5 上測試。車牌在州徽兩側各最多可放 3 個字母或數字。新的車身零件和塗裝在 Car Editor BETTER 中。",
+"The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor BETTER, next to it, brings you back here.": "後車廂的大小、包包和裡面的物品都在「後車廂」標籤頁中變更。旁邊的 Car Editor BETTER 會帶你回到這裡。",
+"Turbo, transmission and nitrous can be added to parked cars under Your garages, tested on a PS5. In the Car Editor BETTER, parked cars and cars you add here can also take engine stages, transmission levels and boost: experimental, not tested on a PS5.": "渦輪增壓、變速箱和氮氣加速可以在「你的車庫」中新增到停放的車上，已在 PS5 上測試。在 Car Editor BETTER 中，停放的車和你在這裡新增的車還可以加裝引擎等級、變速箱等級和增壓：實驗性，尚未在 PS5 上測試。",
+"Automatic": "Automatic",
+"My Mods v1.56.0-mymods.3": "My Mods v1.56.0-mymods.3",
+"Save Garage 1.59.5": "Save Garage 1.59.5"
 }

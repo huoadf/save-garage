@@ -270,13 +270,13 @@ class StudioFixWiring(unittest.TestCase):
         consts = dict(re.findall(r"const (ST_NO3D|ST_PLATE_GAP) = '((?:[^'\\]|\\.)*)'", self.app))
         i = self.app.index('const stTips = ')
         tips = re.findall(r"'([A-Z][^'$<>]{20,})'", self.app[self.app.index('<ul>${[', i):self.app.index('</ul></section>`;', i)])
-        return [consts['ST_NO3D'], consts['ST_PLATE_GAP'], 'How the Car Editor Studio works', 'Got it', 'Trunk', 'Shown in 3D',
+        return [consts['ST_NO3D'], consts['ST_PLATE_GAP'], 'How the Car Editor BETTER works', 'Got it', 'Trunk', 'Shown in 3D',
                 'Plate designs aren’t drawn in 3D: the picture next to each one shows it.',
                 'Experimental is off, so this car’s own parts can only be tried on in 3D.', 'Turn it on under Car',
                 'Add this car to give it a trunk. The Trunks tab edits the trunks of the cars in your save and of the ones being added.',
                 'This car has no trunk Save Garage can edit.', 'Trunk slots used', 'No trunk yet', 'Trunk changes wait for Save edits.',
                 'Edit this car’s trunk', 'Give this car a trunk', 'Opens the Trunks tab',
-                'The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor Studio, next to it, brings you back here.',
+                'The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor BETTER, next to it, brings you back here.',
                 ] + tips
 
     def test_strings_in_all_thirteen_languages(self):

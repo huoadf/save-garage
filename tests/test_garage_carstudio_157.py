@@ -148,7 +148,7 @@ eval(take("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO", '  function geEditor(s,
   ST.slot = ''; ST.cat = 'more'; h = stEditor(s, {});
   assert.match(h, /data-act="st-exit" data-to="merge"/); assert.match(h, /Performance/);
   // the Car section's note (the fork is named in Credits only, 11 Dec)
-  ST.cat = 'car'; h = stEditor(s, {}); assert.doesNotMatch(h, /expcodes|My Mods/); assert.match(h, /Keep a backup of your save/);
+  ST.cat = 'car'; h = stEditor(s, {}); assert.match(h, /My Mods v1\.56\.0-mymods\.3/); assert.doesNotMatch(h, /expcodes/); assert.match(h, /Keep a backup of your save/);
   // All vehicles: every model of the 3D data, by class; a pick opens it to try on
   stAct({dataset: {act: 'st-all'}});
   h = stEditor(s, {});
@@ -244,7 +244,7 @@ class StudioWiring(unittest.TestCase):
     def test_strings_in_all_thirteen_languages(self):
         block = self.app[self.app.index("  // ---- EXPCODES' FORK: CAR EDITOR STUDIO"):self.app.index('  function geEditor(s, plan) {')]
         consts = dict(re.findall(r"const (ST_MINE|ST_NO_WRITE) = '((?:[^'\\]|\\.)*)'", block))
-        new = [consts['ST_MINE'], consts['ST_NO_WRITE'], 'Open Car Editor Studio', 'Car Editor Studio', 'Close the studio',
+        new = [consts['ST_MINE'], consts['ST_NO_WRITE'], 'Open Car Editor BETTER', 'Car Editor BETTER', 'Close the studio',
                'Changes', 'Redo', 'Presets', 'Body', 'Lights', 'Interior', 'Performance', 'Search parts…', 'In your save',
                'No part matches.', 'Changes on this car', 'Plate text', 'Nothing to change here on this car.',
                'Looking up this car’s parts…', 'One-click looks', 'Parts only', 'Show car', 'Workbench: parts from other cars',

@@ -119,6 +119,10 @@ body.st-open { overflow: hidden; }
 
 /* the parts panel on the right: the sections as the Garage's segmented tabs, then the list */
 .st-panel { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.st-version-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; padding: var(--sg-space-2) var(--sg-space-2) 0; flex: none; }
+.st-version-b { min-width: 0; min-height: 2.2rem; padding: .28rem .35rem; border: 1px solid var(--sg-line-control); border-radius: var(--sg-radius-sm); background: var(--sg-surface-2); color: var(--sg-text-2); font: 650 .68rem/1.15 var(--sg-font-ui); white-space: normal; cursor: pointer; }
+.st-version-b:hover { color: var(--sg-text-1); border-color: var(--sg-line-2); }
+.st-version-b.is-on { color: var(--sg-text-1); border-color: rgb(253 93 98 / .62); background: linear-gradient(180deg, rgb(250 40 137 / .16), rgb(253 93 98 / .08)), var(--sg-surface-2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 .st-rail { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin: var(--sg-space-2); padding: .25rem;
   border-radius: var(--sg-radius-md); background: var(--sg-surface-sunken); border: 1px solid var(--sg-line-1); }
 .st-rail-b { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 0; min-height: 2.25rem; padding: .3rem .35rem;

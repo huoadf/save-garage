@@ -9542,5 +9542,17 @@
 "Pick Save Garage’s python.exe: in the folder Save Garage is installed in, open app, then python.": "Wybierz plik python.exe Save Garage: w folderze, w którym zainstalowano Save Garage, otwórz app, a potem python.",
 "To set the network to Private, open Settings, then Network & internet. Choose Wi-Fi or Ethernet, pick your network, and set Network profile type to Private.": "Aby ustawić sieć jako prywatną, otwórz „Ustawienia”, a potem „Sieć i Internet”. Wybierz Wi-Fi lub Ethernet, wybierz swoją sieć i ustaw „Typ profilu sieciowego” na „Sieć prywatna”.",
 "Running Save Garage as administrator isn’t needed. Only Allow Save Garage through Windows Firewall asks for administrator rights, and Windows asks you first.": "Uruchamianie Save Garage jako administrator nie jest potrzebne. O uprawnienia administratora prosi tylko „Zezwól na Save Garage w Zaporze Windows”, a Windows najpierw pyta o zgodę.",
-"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "W systemie Windows ustaw swoją sieć domową jako prywatną i wybierz „Zezwól na Save Garage w Zaporze Windows” w kroku Sparuj."
+"On Windows, set your home network to Private, and choose Allow Save Garage through Windows Firewall on the Pair step.": "W systemie Windows ustaw swoją sieć domową jako prywatną i wybierz „Zezwól na Save Garage w Zaporze Windows” w kroku Sparuj.",
+"Car Editor BETTER": "Car Editor BETTER",
+"Car Editor BETTER list": "Lista z Car Editor BETTER",
+"Confirmed on a PS5. Engine stages, other transmission levels, KERS and visual parts are in the Car Editor BETTER: experimental, not tested on a PS5.": "Potwierdzone na PS5. Stopnie silnika, inne poziomy skrzyni biegów, KERS i widoczne części są w Car Editor BETTER: eksperymentalne, nieprzetestowane na PS5.",
+"How the Car Editor BETTER works": "Jak działa Car Editor BETTER",
+"Open Car Editor BETTER": "Otwórz Car Editor BETTER",
+"Put parts from any GTA VI vehicle on your car and see it in 3D first. The car’s own parts, its plate and Force are in the Car Editor BETTER.": "Załóż na swój samochód części z dowolnego pojazdu z GTA VI i zobacz go najpierw w 3D. Własne części samochodu, jego tablica i Wymuś dowolną część są w Car Editor BETTER.",
+"Select Change this car to change a parked car’s plate or add Turbo, Transmission and Nitrous, tested on a PS5. A plate takes up to 3 letters or numbers on each side of the state emblem. New body parts and liveries are in the Car Editor BETTER.": "Wybierz Zmień ten samochód, aby zmienić tablicę zaparkowanego samochodu albo dodać turbo, skrzynię biegów i podtlenek azotu, przetestowane na PS5. Tablica mieści do 3 liter lub cyfr po każdej stronie herbu stanu. Nowe części nadwozia i malowania są w Car Editor BETTER.",
+"The trunk’s size, its bags and what is in them are changed in the Trunks tab. Car Editor BETTER, next to it, brings you back here.": "Rozmiar bagażnika, jego torby i ich zawartość zmienia się w karcie Bagażniki. Car Editor BETTER obok niej przyprowadzi cię tu z powrotem.",
+"Turbo, transmission and nitrous can be added to parked cars under Your garages, tested on a PS5. In the Car Editor BETTER, parked cars and cars you add here can also take engine stages, transmission levels and boost: experimental, not tested on a PS5.": "Turbo, skrzynię biegów i podtlenek azotu można dodać do zaparkowanych aut w Twoich garażach, przetestowane na PS5. W Car Editor BETTER zaparkowane auta i auta dodawane tutaj mogą też dostać stopnie silnika, poziomy skrzyni biegów i boost: eksperymentalne, nieprzetestowane na PS5.",
+"Automatic": "Automatic",
+"My Mods v1.56.0-mymods.3": "My Mods v1.56.0-mymods.3",
+"Save Garage 1.59.5": "Save Garage 1.59.5"
 }
