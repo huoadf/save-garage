@@ -11,7 +11,7 @@
   * a 429 to the code request (POST /api/v1/device/code): a Retry-After of at most 60 s (seconds or an HTTP date) is
     waited out with a countdown and the code asked for once more, never more; a longer one or none ends it with the
     sign-in's own card, and Sign in asks GarlicSaves nothing until the wait is over; only the user's press asks for a code;
-  * every new text is in all 13 languages.
+  * every new text is in all 14 languages.
 
 Nothing goes to the network: curl is faked."""
 import email.message
@@ -179,9 +179,11 @@ class Account(Signed):
     def test_parse_account(self):
         now = 1_800_000_000
         later = email.utils.formatdate(now + 86400, usegmt=True)
-        self.assertIsNone(garlic.parse_account({'supporter': True}, now))                     # no username
-        self.assertIsNone(garlic.parse_account({'username': 'a', 'supporter': 'yes'}, now))
-        self.assertIsNone(garlic.parse_account({'username': 'a', 'supporter': True, 'supporter_until': later}, now))
+        # 1.60.0 (GitHub #342): read leniently; the variants are in test_prioroute_160
+        self.assertEqual(garlic.parse_account({'supporter': True}, now), {'username': '', 'priority': True})   # no username
+        self.assertIsNone(garlic.parse_account({'username': 'a', 'supporter': 'maybe'}, now)['priority'])
+        self.assertIsNone(garlic.parse_account({'supporter': 'maybe'}, now))                  # nothing it can show
+        self.assertTrue(garlic.parse_account({'username': 'a', 'supporter': True, 'supporter_until': later}, now)['priority'])
         self.assertEqual(garlic.parse_account({'username': 'a', 'supporter': True, 'supporter_until': None}, now),
                          {'username': 'a', 'priority': True})
         self.assertTrue(garlic.parse_account({'username': 'a', 'supporter': True, 'supporter_until': '2027-03-01T00:00:00Z'}, now)['priority'])
@@ -331,9 +333,13 @@ class Page(unittest.TestCase):
     def test_no_priority_upsell(self):
         self.assertNotRegex(JS, re.compile(r'donate/priority|/donate\b|gift-priority|get priority|buy priority|upgrade to priority|'
                                            r'renew priority|skip the (free )?queue', re.I))
+        # 1.60.0 (GitHub #344): the words for an account GarlicSaves says has Priority already, never an offer
+        import test_prioroute_160 as pr
+        import test_priokeep_1593 as pk                                          # 1.59.3: where what is known came from
         for text in re.findall(r"'([^'\n]*Priority[^'\n]*)'", JS):
             self.assertIn(text, (' <span class="chip gs-priority">Priority</span>',
-                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>'), text)
+                                 '<p class="note">Priority comes with the GarlicSaves account you sign in with.</p>') + pr.NEW_TEXTS
+                          + pk.NEW_TEXTS, text)
         self.assertIn("g.priority === true ? ' <span class=\"chip gs-priority\">Priority</span>'", JS)
 
     def test_sign_out_button_and_waiting_for_a_task(self):
@@ -360,7 +366,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-act="signin" ${s.retryIn ? \'disabled\' : \'\'}', SIGNIN_VIEW)
 
     def test_new_texts_in_every_language(self):
-        self.assertEqual(len(LANGS), 13)
+        self.assertEqual(len(LANGS), 14)
         for t in NEW_TEXTS:
             self.assertIn(t.replace('{0}', '${') if '{0}' in t else t, JS.replace('${s.waitLeft}', '${').replace('${Math.max(1, n)}', '${')
                           .replace('${Math.ceil(n / 60)}', '${'), t)

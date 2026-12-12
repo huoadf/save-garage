@@ -44,7 +44,7 @@ elif os.name == 'nt':
     GT_DIR = Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
 else:
     GT_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'garlic-transfer'
-VERSION = '1.59.0'
+VERSION = '1.59.5'
 # the 3D models' grant (engine/assetgrant.py, 1.57.0): asked of savegarage.dev's relay when the page first wants them
 ASSET_GRANTS = assetgrant.Grants(version=VERSION)
 # The ports the PS5's Data Transfer is offered when it pairs and when a save is sent back: TCP 1004 (control), TCP 1005
@@ -155,23 +155,92 @@ SIGNED_IN = 'garlicSaves'                                   # its entry in confi
 DEV_KEY = os.environ.get(garlic.DEV_KEY_ENV) if garlic.valid_key(os.environ.get(garlic.DEV_KEY_ENV)) else None
 
 
+# 1.59.3 (GitHub #348): the last thing GarlicSaves said of the account's Priority (the account check's answer, or the
+# sign-in's) is kept with the sign-in, as its "priority" entry: {"supporter": true | false, "supporterUntil": Unix
+# seconds | null, "checkedAt": Unix seconds, "username": the stored sign-in's username}. No key and nothing else of the
+# answer. It stands for the account while GarlicSaves gives no answer (a check that hangs, a restart before the next
+# one): "supporter" true until "supporterUntil" when it has one, otherwise (and for false) for PRIORITY_KEEP_FOR after
+# "checkedAt". A fresh answer replaces it; a sign-out, a new sign-in or an answer naming another account drops it.
+PRIORITY_KEPT = 'priority'                                  # its entry within SIGNED_IN's
+PRIORITY_KEEP_FOR = 7 * 86400
+PRIORITY_SKEW = 300             # seconds a "checkedAt" may be ahead of this computer's clock (beyond: not used)
+
+
+def kept_priority(v):
+    """A "priority" entry (PRIORITY_KEPT) read back, checked: {'supporter', 'until', 'at', 'username'}, or None."""
+    if not isinstance(v, dict) or not isinstance(v.get('supporter'), bool):
+        return None
+    at, until = v.get('checkedAt'), v.get('supporterUntil')
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and 1e8 < x < 1e11
+    if not num(at) or not (until is None or num(until)):
+        return None
+    return {'supporter': v['supporter'], 'until': float(until) if until is not None and v['supporter'] else None,
+            'at': float(at), 'username': garlic.clean_username(v.get('username'))}
+
+
+def priority_entry(prio, until, username, now=None):
+    """The "priority" entry to store for what GarlicSaves just said (PRIORITY_KEPT), or None when it didn't say."""
+    if not isinstance(prio, bool):
+        return None
+    until = until if prio and isinstance(until, (int, float)) and not isinstance(until, bool) else None
+    return {'supporter': prio, 'supporterUntil': int(until) if until is not None else None,
+            'checkedAt': int(time.time() if now is None else now), 'username': username or ''}
+
+
+def remembered_priority(a, now=None):
+    """The kept Priority of the stored sign-in a while it still stands (see PRIORITY_KEPT): {'supporter', 'until', 'at',
+    'username'}, or None (none kept, kept for another account, ended, too old, or from a clock ahead of this one)."""
+    k = (a or {}).get('kept')
+    if not k or k['username'] != ((a or {}).get('username') or ''):
+        return None
+    now = time.time() if now is None else now
+    if k['at'] > now + PRIORITY_SKEW:
+        return None
+    if k['supporter'] and k['until'] is not None:
+        return k if k['until'] > now else None
+    return k if now - k['at'] <= PRIORITY_KEEP_FOR else None
+
+
 def stored_signin(cfg):
-    """The sign-in config.json holds, checked: {'key', 'installation', 'username'}, or None."""
+    """The sign-in config.json holds, checked: {'key', 'installation', 'username', 'kept'} ('kept': its remembered
+    Priority, kept_priority, or None), or None."""
     a = cfg.get(SIGNED_IN) if isinstance(cfg, dict) else None
     if not isinstance(a, dict) or not garlic.valid_key(a.get('workerKey')):
         return None
     inst = a.get('installationId')
     return {'key': a['workerKey'], 'installation': inst if isinstance(inst, str) and garlic.INSTALL_RE.fullmatch(inst) else '',
-            'username': garlic.clean_username(a.get('username'))}
+            'username': garlic.clean_username(a.get('username')), 'kept': kept_priority(a.get(PRIORITY_KEPT))}
 
 
 ACCOUNT = {'signin': stored_signin(CFG)}                     # the stored sign-in, or None
 G = garlic.Garlic(CFG.get('serverUrl'), DEV_KEY or (ACCOUNT['signin'] or {}).get('key'), CFG.get('proxy'),
                   install_id=None if DEV_KEY else (ACCOUNT['signin'] or {}).get('installation'))
 G.user_agent = garlic.user_agent(VERSION)                   # GitHub #190: Save Garage's own, not curl's
+G.priority = lambda: account_priority()       # 1.59.2: the account's Priority (GitHub #344), for the line and Show details
 # 1.59.0: GarlicSaves' public stats for the page's waiting lines and GarlicSaves problem cards (GET /api/garlic/stats),
 # asked through G's curl, cached and backed off (engine/garlicstats.py); never asked by a job
 GARLIC_STATS = garlicstats.Stats(lambda: G)
+
+
+def garlic_route():
+    """How usable GarlicSaves is for this sign-in now, by its public stats (GARLIC_STATS, cached 30 s) and the account's
+    Priority (account_priority): 'open' (workers online, free queue open), 'priority' (1.60.0, GitHub #344: workers
+    online and the account has Priority, so the free queue doesn't hold its jobs), 'workers' (workers online, the free
+    queue closed or paused, and the account check got no answer, so Priority isn't known), or None. FailoverGarlic asks
+    it, in the background, only while a save job waits on a busy backup service, to give GarlicSaves the job again."""
+    d = GARLIC_STATS.get()
+    if not d.get('ok') or not (d.get('workers') or 0) > 0:
+        return None
+    if d.get('closed') is False and not d.get('cooldown'):
+        return 'open'
+    prio = account_priority()
+    return 'priority' if prio is True else 'workers' if prio is None else None
+
+
+def garlic_usable():
+    """1.59.1: whether GarlicSaves clearly takes jobs now (garlic_route 'open', or 1.60.0 'priority'). The key relay
+    asks it before asking a busy relay console as a hedge."""
+    return garlic_route() in ('open', 'priority')
 
 # GitHub #253, waiting in GarlicSaves' queue: when GarlicSaves is overloaded, a key request, a decrypt or an encrypt keeps
 # its place in GarlicSaves' queue (the same job, checked until it is done) instead of failing after a few seconds, and a
@@ -407,6 +476,12 @@ def crypto_failover(op, phase, error):
     fallback = getattr(_garlic_side(), 'fallback', None)
     service = getattr(fallback, 'SERVICE', 'the worker')
     refused = error.error if isinstance(error, garlic.ResultRefused) else None
+    if phase in ('start', 'back') and offdevice_service(service):
+        with LOCK:                              # 1.60.0: once a job, what is known of the account's Priority (#342)
+            said = JOB.get('accountSaid')
+            JOB['accountSaid'] = True
+        if not said:
+            log(account_line())
     if phase == 'start' and isinstance(refused, DamagedCopy):
         log('GarlicSaves sent back a damaged copy (%s), so %s is decrypting it' % (refused, service))
     elif phase == 'start' and refused is not None:
@@ -440,6 +515,8 @@ def crypto_failover(op, phase, error):
             own_did(op)                          # the user's own console (bare, or the chain member that worked)
     elif phase == 'resume':
         log('Waiting for GarlicSaves to %s it instead' % op)
+    elif phase == 'back':                       # 1.59.1: the backup was busy and GarlicSaves looked usable again
+        log('%s (%s)' % (error, op))
     elif phase == 'superseded':
         log("GarlicSaves finished the %s first, so %s's try was stopped and not used" % (op, service))
     elif isinstance(refused, DamagedCopy):
@@ -572,10 +649,11 @@ def build_backends():
     fallback = crypto if crypto is not None and not first else backup
     crypt_fb = _crypt_fallback(fallback, backup)        # the own console / backup, with the pool folded in when on
     if isinstance(crypt_fb, poolrouting.CryptChain):
-        wg = garlic.FailoverGarlic(G, crypt_fb, allowed=crypt_fb.any_allowed, notify=crypto_failover)
+        wg = garlic.FailoverGarlic(G, crypt_fb, allowed=crypt_fb.any_allowed, notify=crypto_failover,
+                                   garlic_up=garlic_route, priority=lambda: account_priority())
     elif crypt_fb is not None:
         wg = garlic.FailoverGarlic(G, crypt_fb, allowed=(backup_on if crypt_fb is backup else None),
-                                   notify=crypto_failover)
+                                   notify=crypto_failover, garlic_up=garlic_route, priority=lambda: account_priority())
     else:
         wg = G
     # the user's worker in front of GarlicSaves' side: asked first with "first", or without a sign-in
@@ -874,7 +952,8 @@ def line_reserve(kind):
 
 # what a download's or a send-back's ending means for the line: its keys came in time, or not (sgqueue line.SIGNALS)
 TURN_OUTCOMES = {'key_timeout': 'timeout', 'key_queue_cap': 'timeout', 'key_rate_limited': 'rate_limited',
-                 'garlic_unreachable': 'down', 'garlic_unavailable': 'down', 'cancelled': 'cancelled'}
+                 'garlic_unreachable': 'down', 'garlic_unavailable': 'down', 'garlic_result_pending': 'down',
+                 'cancelled': 'cancelled'}
 
 
 def line_turn_end():
@@ -1043,6 +1122,7 @@ def relay():
             G, key_line, wait=key_wait, local=key_fb,
             local_allowed=(key_fb.any_allowed if isinstance(key_fb, poolrouting.KeyChain) else key_backup_allowed),
             first=OWN, first_allowed=own_first_now)
+        RELAY['r'].garlic_up = garlic_usable
     return RELAY['r']
 
 
@@ -1795,6 +1875,23 @@ GARLIC_REFUSED = {'rate_limited': 'garlic_rate_limited', 'key_disabled': 'garlic
 # can't finish, which normalize_allocation fixes on a geometry it knows), so this one is the worker's; nothing was made
 # or changed.
 JOB_FAILED_CODES = (('populated CoW image', 'enc_cow_failed'),)
+# 1.59.1: the endings after which GarlicSaves may still have the job (garlic.Garlic.kept_job): the error says so (kept),
+# and the next try of the same save checks that job first instead of sending a new one.
+KEPT_CODES = ('garlic_result_pending', 'garlic_queue_cap', 'garlic_unavailable', 'garlic_unreachable')
+
+
+def kept_info(e):
+    """{'kept': GarlicSaves' job ID} when error e leaves a GarlicSaves job kept for the next try, else None."""
+    jid = getattr(e, 'garlic_job', None)
+    if not jid:
+        return None
+    holds = getattr(G, 'holds_job', None)
+    try:
+        if holds is None or not holds(jid):
+            return None
+    except Exception:
+        return None
+    return {'kept': garlic.job_text(jid)}
 
 
 def job_failed_code(error):
@@ -1819,7 +1916,7 @@ def start_job(kind, fn, slots=None):
         if JOB['status'] == 'running' or RESTART.is_set():      # nothing new starts while Save Garage restarts
             raise Fail('busy')
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, accounts=None,
-                   wait=None, log=[], slotFile=None, slotFiles=list(slots) if slots else None, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
+                   wait=None, log=[], accountSaid=False, slotFile=None, slotFiles=list(slots) if slots else None, slotIndex=None, slotCount=None, keyBusy=False, backup=[], crypto={},
                    skipped=None, saved=None,
                    started=time.time(), stageSince=time.time(), timings=[], startedMono=time.monotonic(), queueWait=None,
                    ps5=None, ps5Answer=None, activeMono=time.monotonic())
@@ -1859,6 +1956,9 @@ def start_job(kind, fn, slots=None):
             error['refused'] = {k: v for k, v in info['refused'].items() if k in ('kind', 'op', 'port', 'proto', 'role', 'path', 'errno', 'winerror')}
         if slot:                                # the save the refusal is about (Fail.slot)
             error['slot'] = str(slot)[:80]
+        if info and info.get('kept'):           # 1.59.1: GarlicSaves still has the job; Try again checks it first
+            error['kept'] = True
+            log('GarlicSaves job %s is kept: Try again checks it first and sends no new job' % info['kept'])
         if part:                                # the part of the edit a save_bad_request was about, and what in it (savedit.named)
             error['part'] = str(part)[:80]
             if field:
@@ -1905,12 +2005,14 @@ def start_job(kind, fn, slots=None):
             failed('cancelled', '')
         except garlic.GarlicRefused as e:       # its text is the HTTP status and the wait, never GarlicSaves' words
             failed(GARLIC_REFUSED.get(e.reason, 'internal'), e)
+        except garlic.ResultPending as e:       # 1.59.1: GarlicSaves finished; its result didn't come through (kept)
+            failed('garlic_result_pending', e, info=kept_info(e))
         except garlic.QueueWaitOver as e:      # GitHub #253: waited in GarlicSaves' queue as long as the setting allows
-            failed('garlic_queue_cap', e)
+            failed('garlic_queue_cap', e, info=kept_info(e))
         except (garlic.Unavailable, garlic.JobTimedOut) as e:
-            failed('garlic_unavailable', e)
+            failed('garlic_unavailable', e, info=kept_info(e))
         except garlic.NetworkError as e:        # no answer at all, after the tries garlic.py makes: the connection or GarlicSaves
-            failed('tls_revocation_check' if garlic.revocation_error(e) else 'garlic_unreachable', e)
+            failed('tls_revocation_check' if garlic.revocation_error(e) else 'garlic_unreachable', e, info=kept_info(e))
         except garlic.JobFailed as e:           # the worker's own message, when it is a known one (job_failed_code)
             code = job_failed_code(e)
             if code is None:
@@ -2155,12 +2257,23 @@ def signin_run(run, stop):
 
 
 def keep_signin(got):
-    """Store a new sign-in in config.json (mode 600) and use its key from now on."""
+    """Store a new sign-in in config.json (mode 600) and use its key from now on. 1.60.0: what the sign-in's answer said
+    of the account's Priority, when it said (garlic.account_priority), is what is known of it until the account check
+    answers; nothing of an account signed in before is kept. 1.59.3: what it said is kept with the sign-in too
+    (PRIORITY_KEPT), and replaces whatever was kept for the sign-in before."""
     with LOCK:
-        save_config(**{SIGNED_IN: {'workerKey': got['worker_key'], 'installationId': got['installation_id'],
-                                   'username': got['username']}})
-        ACCOUNT['signin'] = {'key': got['worker_key'], 'installation': got['installation_id'], 'username': got['username']}
+        prio = got.get('priority')
+        entry = {'workerKey': got['worker_key'], 'installationId': got['installation_id'], 'username': got['username']}
+        kept = priority_entry(prio, got.get('until'), got['username']) if not DEV_KEY else None
+        if kept:
+            entry[PRIORITY_KEPT] = kept
+        save_config(**{SIGNED_IN: entry})
+        ACCOUNT['signin'] = {'key': got['worker_key'], 'installation': got['installation_id'], 'username': got['username'],
+                             'kept': kept_priority(kept)}
         G.set_signin(DEV_KEY or got['worker_key'], None if DEV_KEY else got['installation_id'])
+        ACCOUNT_INFO.update(info={'username': got['username'], 'priority': prio} if isinstance(prio, bool) else None,
+                            ok=False, check=('GarlicSaves sign-in: its answer says %s' % ACCOUNT_SAYS[prio])
+                            if isinstance(prio, bool) else None)
 
 
 def signin_cancel():
@@ -2190,7 +2303,7 @@ def sign_out():
         ACCOUNT['signin'] = None
         G.set_signin(DEV_KEY, None)
         SIGNIN.update(status='idle', error=None, http=None, detail=None)
-        ACCOUNT_INFO.update(run=ACCOUNT_INFO['run'] + 1, info=None, at=None, busy=False)
+        ACCOUNT_INFO.update(run=ACCOUNT_INFO['run'] + 1, info=None, at=None, busy=False, ok=False, check=None)
 
 
 # 1.59.0: the signed-in account as GarlicSaves gives it (garlic.Garlic.account, GET /api/v1/account): its username and
@@ -2198,8 +2311,85 @@ def sign_out():
 # demo answers the page from fixtures): at start-up (main, which sets live), after a sign-in, and when state.garlic is
 # read once what is known is ACCOUNT_EVERY old (ACCOUNT_RETRY after a check that got nothing). One check at a time; a
 # sign-out drops it.
-ACCOUNT_INFO = {'run': 0, 'info': None, 'at': None, 'busy': False, 'live': False}
+# 1.60.0 (GitHub #342): a check that gets no answer, or one that doesn't say, keeps what was known of the account (an
+# earlier check's answer, the sign-in's) and is asked again ACCOUNT_RETRY later, as before; 'ok' is True after an answer
+# that said whether it has Priority. 'check' is the last check's line for Show details (garlic.account_report), also
+# put in the job log when it comes, and again when a save job goes to the backup service or back to GarlicSaves.
+ACCOUNT_INFO = {'run': 0, 'info': None, 'at': None, 'busy': False, 'live': False, 'ok': False, 'check': None}
 ACCOUNT_EVERY, ACCOUNT_RETRY = 6 * 3600, 15 * 60
+ACCOUNT_SAYS = {True: 'Priority found', False: 'no Priority', None: 'Priority not known'}
+
+
+def priority_status(now=None):
+    """What is known of the signed-in account's GarlicSaves Priority, and where from: (value, source, at). value True,
+    False or None; source 'check' (GarlicSaves said so since Save Garage started: the account check, or the sign-in's
+    answer), 'kept' (1.59.3, GitHub #348: remembered from an earlier answer, at: its Unix time, see PRIORITY_KEPT),
+    'unknown' (neither), or None with no stored sign-in, a development key or a refused key (value None)."""
+    with LOCK:
+        a, info = ACCOUNT['signin'], ACCOUNT_INFO['info']
+    if not a or DEV_KEY or G.refused():
+        return None, None, None
+    p = (info or {}).get('priority')
+    if isinstance(p, bool):
+        return p, 'check', None
+    k = remembered_priority(a, now)
+    if k:
+        return k['supporter'], 'kept', k['at']
+    return None, 'unknown', None
+
+
+def account_priority():
+    """Whether the signed-in account has GarlicSaves Priority, as GarlicSaves last said (the account check, or the
+    sign-in's answer; 1.59.3: or remembered from an earlier answer while it stands, priority_status): True, False, or
+    None when it hasn't said (no check answered yet, no sign-in, a development key, a refused key). FailoverGarlic and
+    garlic_route ask it (1.60.0, GitHub #344)."""
+    return priority_status()[0]
+
+
+def remember_priority(prio, until):
+    """Keep what GarlicSaves just said of the stored sign-in's Priority with it in config.json (PRIORITY_KEPT), in place
+    of what was kept before. Call with LOCK held. A config.json that can't be written keeps nothing (logged)."""
+    a = ACCOUNT['signin']
+    entry = CFG.get(SIGNED_IN)
+    kept = priority_entry(prio, until, (a or {}).get('username'))
+    if not a or DEV_KEY or not kept or not isinstance(entry, dict) or entry.get('workerKey') != a['key']:
+        return
+    try:
+        save_config(**{SIGNED_IN: dict(entry, **{PRIORITY_KEPT: kept})})
+    except (Fail, OSError) as e:
+        log('GarlicSaves account: what it said of Priority could not be kept in config.json (%s)' % type(e).__name__)
+        return
+    a['kept'] = kept_priority(kept)
+
+
+def forget_priority():
+    """Drop the stored sign-in's remembered Priority (PRIORITY_KEPT). Call with LOCK held."""
+    a, entry = ACCOUNT['signin'], CFG.get(SIGNED_IN)
+    if a:
+        a['kept'] = None
+    if isinstance(entry, dict) and PRIORITY_KEPT in entry:
+        try:
+            save_config(**{SIGNED_IN: {k: v for k, v in entry.items() if k != PRIORITY_KEPT}})
+        except (Fail, OSError):
+            pass
+
+
+def priority_from(source, at):
+    """Where what is known of Priority came from, for the job log: 'this check', 'remembered from <UTC time>', 'unknown'."""
+    if source == 'kept' and at:
+        return 'remembered from %s' % time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(at))
+    return 'this check' if source == 'check' else 'unknown'
+
+
+def account_line():
+    """The job log's line about the account's Priority when it decides where a save job goes: what is known now (1.59.3:
+    and when it is remembered, from when), and the last account check's own line (garlic.account_report). No key, no
+    username."""
+    with LOCK:
+        check = ACCOUNT_INFO.get('check')
+    value, source, at = priority_status()
+    said = ACCOUNT_SAYS[value] + (', ' + priority_from(source, at) if source == 'kept' else '')
+    return 'GarlicSaves account: %s for this sign-in (%s)' % (said, check or 'no account check yet')
 
 
 def account_check(force=True):
@@ -2210,22 +2400,44 @@ def account_check(force=True):
         if ACCOUNT_INFO['busy'] or not a or DEV_KEY or not G.key:
             return
         at = ACCOUNT_INFO['at']
-        if not force and at is not None and time.monotonic() - at < (ACCOUNT_EVERY if ACCOUNT_INFO['info'] else ACCOUNT_RETRY):
+        if not force and at is not None and time.monotonic() - at < (ACCOUNT_EVERY if ACCOUNT_INFO['ok'] else ACCOUNT_RETRY):
             return
         ACCOUNT_INFO.update(busy=True, at=time.monotonic())
         run, key = ACCOUNT_INFO['run'], G.key
 
     def go():
+        lines = []
         try:
-            info = G.account()
-        except Exception:
+            info = G.account(report=lines)
+        except Exception as e:
             info = None
+            lines.append(garlic.account_report(None, error=type(e).__name__))
+        line = lines[-1] if lines else None
         with LOCK:
             if ACCOUNT_INFO['run'] != run:
                 return                          # signed out meanwhile: nothing of that account is kept
-            ACCOUNT_INFO['busy'] = False
-            if G.key == key:                    # still the key it asked with
-                ACCOUNT_INFO.update(info=info, at=time.monotonic())
+            if G.key != key:
+                ACCOUNT_INFO['busy'] = False
+                return                          # another sign-in since: its own answer stands
+            said = info is not None and isinstance(info.get('priority'), bool)
+            if said:
+                ACCOUNT_INFO['info'] = info
+            elif info is not None and ACCOUNT_INFO['info'] is None:
+                ACCOUNT_INFO['info'] = info     # its name, with nothing said of Priority
+            ACCOUNT_INFO.update(ok=said, at=time.monotonic(), check=line)
+        try:
+            if line:
+                log(line)                       # Show details: what GarlicSaves answered, never a value (GitHub #342)
+            with LOCK:                          # 1.59.3 (GitHub #348): kept with the sign-in, while it is still this one
+                if ACCOUNT_INFO['run'] == run and G.key == key:
+                    if said:
+                        remember_priority(info['priority'], info.get('until'))   # a fresh answer replaces what was kept
+                    elif info is not None and info.get('username') and (a.get('username') or '') not in ('', info['username']):
+                        forget_priority()       # the answer names another account: what was kept isn't its
+        finally:
+            with LOCK:
+                if ACCOUNT_INFO['run'] == run:
+                    ACCOUNT_INFO['busy'] = False
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -2238,11 +2450,17 @@ def garlic_state():
     if ACCOUNT_INFO['live'] and a:
         account_check(force=False)              # at most every ACCOUNT_EVERY (ACCOUNT_RETRY after a miss), in the background
     waiting, cooling, now = s['status'] == 'waiting', s['status'] == 'cooling', time.monotonic()
-    mine = a and not DEV_KEY and not G.refused()
+    prio, source, prio_at = priority_status()
     return {'signedIn': bool(G.key), 'username': (a['username'] or (info or {}).get('username') or None) if a and not DEV_KEY else None,
             'stored': bool(a), 'devKey': bool(DEV_KEY), 'refused': G.refused(),
-            # 1.59.0: True only when GarlicSaves says the account has Priority now; None when it hasn't said (never guessed)
-            'priority': (info or {}).get('priority') if mine and info else None,
+            # 1.59.0: True only when GarlicSaves says the account has Priority now; None when it hasn't said (never guessed).
+            # 1.59.3 (GitHub #348): or what it said before, remembered while it stands (priority_status)
+            'priority': prio,
+            # 1.59.3: where that came from, for Show details: 'check', 'kept' (priorityAt: when GarlicSaves said it, Unix
+            # seconds), 'unknown', or None without a stored sign-in of the user's own
+            'prioritySource': source, 'priorityAt': int(prio_at) if prio_at else None,
+            # 1.60.0: the last account check's line for the Sign in step's Show details (garlic.account_report)
+            'accountCheck': ACCOUNT_INFO.get('check') if a and not DEV_KEY else None,
             'inUse': in_use,                    # a task or a background decrypt needs the sign-in: Sign out waits for it
             'here': bool(getattr(REQUEST, 'loopback', False)),   # Sign out works from this computer only
             'signin': {'status': s['status'], 'code': s['code'] if waiting else None, 'link': s['link'] if waiting else None,
@@ -4027,6 +4245,8 @@ def decrypt_error(e, t0=None):
         code, detail = 'cancelled', ''
     elif isinstance(e, garlic.GarlicRefused):
         code, detail = GARLIC_REFUSED.get(e.reason, 'internal'), str(e)
+    elif isinstance(e, garlic.ResultPending):
+        code, detail = 'garlic_result_pending', str(e)
     elif isinstance(e, garlic.QueueWaitOver):
         code, detail = 'garlic_queue_cap', str(e)
     elif isinstance(e, (garlic.Unavailable, garlic.JobTimedOut)):
@@ -4040,6 +4260,8 @@ def decrypt_error(e, t0=None):
     if t0 is not None and code not in CLOCK_KEEPS and garlic.clock_refused_since(t0) is not None:
         code, detail = 'backup_clock', str(garlic.clock_refused_since(t0))
     out = {'code': code, 'detail': scrub(str(detail))[:300]}
+    if code in KEPT_CODES and kept_info(e):     # 1.59.1: GarlicSaves still has the job; Try again checks it first
+        out['kept'] = True
     if code == 'disk_full':
         out.update({k: info[k] for k in ('free', 'need') if k in info})
     if code == 'data_path_missing':
@@ -4093,8 +4315,8 @@ def decrypt_note(info, news):
     'sending' (to GarlicSaves), 'queue' (in GarlicSaves' queue, position when it gives one), 'limited' (the sign-in's
     rate limit), 'working' (a GarlicSaves worker has it), 'both' (the backup service tries too, alongside GarlicSaves),
     'fallback' (the backup service, after GarlicSaves had it and couldn't), 'backup' (the backup service alone,
-    GarlicSaves never had it), 'worker' / 'bothWorker' (the user's own PS5, alone or alongside GarlicSaves) and
-    'opening'. 'garlic' is True once GarlicSaves itself had the save (the first 'sending' is Save Garage's own)."""
+    GarlicSaves never had it), 'back' (1.59.1: the backup service was busy, so GarlicSaves has it again, the backup
+    still trying; 1.60.0: 'backPrio' when that was for the account's Priority, 'backWorkers' for its workers online), 'worker' / 'bothWorker' (the user's own PS5, alone or alongside GarlicSaves) and 'opening'. 'garlic' is True once GarlicSaves itself had the save (the first 'sending' is Save Garage's own)."""
     if 'try' in news:
         info.update(attempt=news['try'], tries=news.get('tries'), stage=None, position=None, pool=False,
                     garlic=False if news['try'] == 1 else info.get('garlic', False), said=False)
@@ -4115,6 +4337,9 @@ def decrypt_note(info, news):
         stage = 'fallback' if info.get('garlic') else 'backup'
     else:
         stage = service if service in ('both', 'worker', 'bothWorker') else 'working'
+    if news.get('back') and service in ('garlic', 'both'):
+        # 1.60.0: 'backPrio' when it was for the account's Priority, 'backWorkers' for GarlicSaves' workers being online
+        stage = {'priority': 'backPrio', 'workers': 'backWorkers'}.get(news.get('backWhy'), 'back')
     pos = info.get('position') if service == 'garlic' and status is None else news.get('position')
     info.update(stage=stage, position=pos if stage == 'queue' and isinstance(pos, int) and pos > 0 else None,
                 pool=bool(news.get('by')) and 'pool' in str(news.get('by')))
@@ -5460,7 +5685,7 @@ def delete_local_item(kind, item_id):
             if not STATE.get('localEdit') and STATE.get('session') and source_snapshot(Path(STATE['session'])).resolve() == target_res:
                 _clear_session_fields(STATE)
                 JOB.update(id=JOB['id'] + 1, kind=None, stage=None, status='idle', progress=None,
-                           error=None, hint=None, log=[], needPower=False, accounts=None, wait=None)
+                           error=None, hint=None, log=[], accountSaid=False, needPower=False, accounts=None, wait=None)
                 CACHE.clear()
             elif STATE.get('localEdit') and LOCAL_PREVIOUS.get('session') and source_snapshot(Path(LOCAL_PREVIOUS['session'])).resolve() == target_res:
                 _clear_session_fields(LOCAL_PREVIOUS)
@@ -5486,7 +5711,7 @@ def delete_local_item(kind, item_id):
             if not STATE.get('localEdit') and STATE.get('session') and Path(STATE['session']).resolve() == target_res:
                 _clear_session_fields(STATE)
                 JOB.update(id=JOB['id'] + 1, kind=None, stage=None, status='idle', progress=None,
-                           error=None, hint=None, log=[], needPower=False, accounts=None, wait=None)
+                           error=None, hint=None, log=[], accountSaid=False, needPower=False, accounts=None, wait=None)
                 CACHE.clear()
             elif STATE.get('localEdit') and LOCAL_PREVIOUS.get('session') and Path(LOCAL_PREVIOUS['session']).resolve() == target_res:
                 _clear_session_fields(LOCAL_PREVIOUS)
@@ -5624,6 +5849,10 @@ def crypto_kw(key, op, check=None, progress=True, report=None):
         by = getattr(fb, 'SERVICE', None) if service in ('backup', 'both') else None
         entry = {'op': op, 'service': service, 'by': by, 'status': info.get('status'),
                  'position': info.get('position'), 'eta': info.get('eta')}
+        if info.get('back') and service in ('garlic', 'both'):
+            entry['back'] = True                # 1.59.1: back at GarlicSaves, the backup service being busy
+            if info.get('backWhy') in ('priority', 'workers'):
+                entry['backWhy'] = info['backWhy']      # 1.60.0: for the account's Priority, or its workers online
         if not progress:
             try:
                 report(entry)
@@ -8969,7 +9198,7 @@ class H(BaseHTTPRequestHandler):
                     if not restore_session(selected_session=name):
                         raise Fail('incomplete_backup')
                     JOB.update(id=JOB['id'] + 1, kind=None, stage=None, status='idle', progress=None,
-                               error=None, hint=None, log=[], needPower=False, accounts=None, wait=None)
+                               error=None, hint=None, log=[], accountSaid=False, needPower=False, accounts=None, wait=None)
                     CACHE.clear()
                 return self._send(200, public_state())
             if path == '/api/local-close':

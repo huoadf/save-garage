@@ -35,7 +35,7 @@ import test_mandysave_157 as MS
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
 INDEX = (ROOT / 'ui' / 'wardrobe' / 'index.js').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
 HOW = ('Every look also puts the other character’s face, hair and skin pieces into the outfit the character has on, with '
        'the game’s data for drawing them, the way saves that work on PS5 and Xbox hold a look. Only the looks confirmed '
        'by working saves have been seen in the game.')
@@ -52,7 +52,7 @@ LOOKS = [p for (w, pid), p in L.PRESETS.items() if pid != 'own']
 
 
 def worn_looks():
-    return [p for p in LOOKS if not p.get('confirmed') and p['src'] != 'story']
+    return [p for p in LOOKS if not p.get('cw') and p['src'] != 'story']    # (1.59.1: and a community save's, written as the save holds it)
 
 
 def sample():
@@ -60,7 +60,7 @@ def sample():
     for p in worn_looks():
         by[(p['who'], p['src'], p.get('kind'))].append(p)
     return [x for v in by.values() for x in (v[0], v[-1])] + [L.PRESETS[k] for k in (
-        ('lucia', 'andy'), ('jason', 'drequan'), ('jason', 'tal_kb'), ('lucia', 'andrea'), ('lucia', 'nicole'))]
+        ('lucia', 'andy'), ('jason', 'drequan'), ('jason', 'tal_kb'), ('lucia', 'andrea'), ('lucia', 'ali'))]   # (Nicole until 1.59.1)
 
 
 class Data(unittest.TestCase):

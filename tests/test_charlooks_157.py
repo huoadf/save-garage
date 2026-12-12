@@ -28,7 +28,7 @@ import nodescript  # noqa: E402  node scripts from a file, not -e (GitHub #280)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'tr')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'zh-CN', 'zh-TW', 'tr')
 BASE = 0x44e21c90
 LOOK, LOOK2 = 0x3db5f65a, 0x2750d0b2                       # her base look and another look the game keeps with her face
 OUTFIT = 0x9dc7a0b3                                         # a saved-outfit slot: never written
@@ -422,7 +422,7 @@ class PageRun(unittest.TestCase):
             proc = nodescript.run(['node', '-e', PAGE_JS, str(ROOT / 'ui' / 'app.js'), f], capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         r = json.loads(proc.stdout)
-        n = len([p for p in C.PRESETS if p['who'] == 'lucia'])
+        n = len([p for p in C.PRESETS if p['who'] == 'lucia']) + sum(w == 'lucia' for w, _ in L.COMMUNITY)   # 1.59.1: Nicole
         self.assertEqual((r['offButtons'], r['offDisabled'], r['onDisabled']), (n, n, 0))
         # Vicki is a look confirmed by working saves: her clothes go into the outfit she wears too (part 'outfit')
         self.assertEqual(json.loads(r['staged']), {'lucia': {'preset': 'vicki', 'parts': ['face', 'hair', 'body', 'outfit']}})

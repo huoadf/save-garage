@@ -1081,6 +1081,23 @@ html:has(.wdx-shell[data-wdx-full="true"]) { overflow: hidden; }
 .cl-parts { border: 0; padding: 0; margin: .75rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
 .cl-parts legend { float: left; font-weight: 600; margin-right: .5rem; color: var(--sg-text-1); }
 .cl-back { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0 .75rem; }
+/* Character looks: body sliders (from expcodes' fork, PR #332); in NPC swap too (1.59.1) */
+.ns-sliders > .cl-sliders { margin: 0; border: 0; padding: 0; background: none; }
+.cl-sliders { margin: 1rem 0; padding: .75rem 1rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-1); }
+.cl-sl-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.cl-sl-head h4 { margin: 0; }
+.cl-sl-share { align-items: center; gap: .5rem; margin: .5rem 0 0; }
+.cl-sl-share label { font-weight: 650; }
+.cl-sl-code { flex: 1 1 16rem; min-width: 0; max-width: 34rem; font-family: var(--sg-mono, ui-monospace, monospace); font-size: .8125rem; }
+.cl-sl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .15rem 1.5rem; margin: .5rem 0; }
+.cl-sl-g { grid-column: 1 / -1; margin-top: .6rem; font-weight: 650; color: var(--sg-text-1); }
+.cl-sl { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 2.6rem 4.6rem auto; align-items: center; gap: .5rem; min-height: 2.25rem; }
+.cl-sl label { color: var(--sg-text-2); text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-sl input[type="range"] { width: 100%; min-width: 0; }
+.cl-sl-v { font-variant-numeric: tabular-nums; text-align: end; color: var(--sg-text-3); }
+.cl-sl.is-on .cl-sl-v { color: var(--sg-text-1); font-weight: 650; }
+.cl-sl-n { font-size: .72rem; color: var(--sg-text-3); white-space: nowrap; }
+.cl-sl-x { min-width: 2rem; padding-inline: .35rem; }
 /* 1.58.0 (npcall): hundreds of looks; the group pills and search above the list, a heading per group in it */
 .cl-tools { margin: .25rem 0 .75rem; }
 .cl-group-h h4 { margin: .75rem 0 .1rem; font-size: var(--sg-text-label); font-weight: 600; color: var(--sg-text-2); }
@@ -5579,11 +5596,8 @@ button.gg3-sw.gg3-hit, li.gg3-sw.gg3-hit .gg3-chip { outline: 2px dotted var(--s
 .gtr-pill.is-cash { background: color-mix(in srgb, var(--sg-cash, #6be49c) 14%, var(--sg-night-950, #09081b)); border-color: color-mix(in srgb, var(--sg-cash, #6be49c) 40%, transparent); color: var(--sg-cash, #6be49c); }
 .gtr-pill.is-edited { background: color-mix(in srgb, var(--sg-sun-gold, #fbd26b) 15%, var(--sg-night-950, #09081b)); border-color: color-mix(in srgb, var(--sg-sun-gold, #fbd26b) 45%, transparent); color: var(--sg-sun-gold, #fbd26b); }
 .gtr-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.gtr-sizes { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .22rem; background: var(--sg-night-950, #09081b); padding: .22rem; border-radius: 10px; border: 1px solid var(--sg-border-1, rgba(255,255,255,.09)); }
+.gtr-sizes { display: inline-flex; align-items: center; gap: .22rem; background: var(--sg-night-950, #09081b); padding: .22rem; border-radius: 10px; border: 1px solid var(--sg-border-1, rgba(255,255,255,.09)); }
 .gtr-sizes-lbl { font-size: .76rem; color: var(--sg-text-2, #c4c1d8); padding: 0 .45rem; font-weight: 600; }
-.gtr-custom-size { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .45rem; font-size: .72rem; color: var(--sg-text-2, #c4c1d8); white-space: nowrap; }
-.gtr-custom-size input { width: 3.2rem; padding: .3rem .4rem; border: 1px solid var(--sg-border-1, rgba(255,255,255,.14)); border-radius: 7px; background: var(--sg-surface-2, #252142); color: var(--sg-text-1, #f8f0e8); font: inherit; }
-.gtr-custom-hint { margin: .35rem 0 .7rem; }
 .gtr-sz { border: 1px solid transparent; background: transparent; color: var(--sg-text-2, #c4c1d8); font-size: .8rem; font-weight: 600; padding: .32rem .65rem; border-radius: 7px; cursor: pointer; transition: background .12s ease, color .12s ease; }
 .gtr-sz:hover { color: var(--sg-text-1, #f8f0e8); background: var(--sg-surface-2, #252142); }
 .gtr-sz.is-on { background: linear-gradient(135deg, var(--sg-vice-magenta, #fa2889), var(--sg-coral, #fd5d62)); color: #fff; box-shadow: 0 2px 10px color-mix(in srgb, var(--sg-vice-magenta, #fa2889) 35%, transparent); }

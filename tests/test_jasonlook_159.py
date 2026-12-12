@@ -38,7 +38,7 @@ import test_mandysave_157 as MS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN')
+LANGS = ('ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'ru', 'tr', 'zh-CN', 'zh-TW')
 DEV = pathlib.Path('/home/helm/projects/gta-6-save/saves')
 PS5_ZIP = DEV / 'Grand_Theft_Auto_VI_PPSA01547_dec_MANDY.zip'
 HULK = DEV / '0000-Save Game Data'                       # the game-written Hulk & Vicki Xbox save (owner's copy)
@@ -151,7 +151,7 @@ class Brows(unittest.TestCase):
         looks don't (her working saves wear none); the player's own brows never."""
         n = 0
         for (who, pid), p in L.PRESETS.items():
-            if pid == 'own' or p.get('confirmed') or p['src'] == 'story':
+            if pid == 'own' or p.get('cw') or p['src'] == 'story':      # (1.59.1: a community save's look wears its save's)
                 continue
             worn = [k for k, _ in p['worn']]
             brows = [k for g in L.GROUPS for k, _ in p[g] if L.ROLES.get(k) == 'brows' and k not in C.OWN[who]]
@@ -293,8 +293,8 @@ class BarberRow(unittest.TestCase):
         with self.assertRaises(fl.FeatureError) as e:
             go(out, 'jason', restore=bad)
         self.assertEqual(str(e.exception), 'bad_request')
-        with self.assertRaises(fl.FeatureError) as e:
-            go(out, 'lucia', restore={'records': {'3db5f65a': [['144e6ee3', '44e21c90']]}, 'barber': own['barber']})
+        with self.assertRaises(fl.FeatureError) as e:               # (1.60.0: Lucia's copy can carry her row too)
+            go(out, 'lucia', restore={'records': {'3db5f65a': [['144e6ee3', '44e21c90']]}, 'barber': bad['barber']})
         self.assertEqual(str(e.exception), 'bad_request')
         t = fl.Save(b).text(money.SEC_INV)
         other = {**own['barber'], 'guid': '1'}
@@ -306,12 +306,14 @@ class BarberRow(unittest.TestCase):
         self.assertEqual(L.put_style(cut, 'jason', copy), t)
 
     def test_lucia_and_own_keep_rows(self):
-        """Lucia's looks, 'own' and a confirmed look never touch a row."""
+        """'own' never touches a row, and a Lucia look never touches Jason's. (1.60.0, hairfix: a Lucia look with hair
+        takes her own hairstyle row out, test_hairfix_160; until then her looks kept it.)"""
         b = ROWS[0].read_bytes()
-        for who, pid in (('lucia', 'andy'), ('lucia', 'mandy'), ('jason', 'own')):
+        for who, pid in (('lucia', 'andy'), ('lucia', 'mandy'), ('jason', 'own'), ('lucia', 'own')):
             out, log = go(b, who, preset=pid)
             self.assertEqual(rows(out), rows(b), pid)
-            self.assertEqual(rows(out, 'lucia'), rows(b, 'lucia'), pid)
+            lucia = rows(b, 'lucia')
+            self.assertEqual(rows(out, 'lucia'), {**lucia, 'style': []} if pid != 'own' else lucia, pid)
 
 
 def _hulk():

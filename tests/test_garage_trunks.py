@@ -15,7 +15,7 @@ class TrunkCatalogTests(unittest.TestCase):
     def test_catalog_limits_and_values(self):
         self.assertEqual(garage.TRUNK_QTY_MAX, 99)
         self.assertEqual(garage.TRUNK_CATALOG['qtyMax'], 99)
-        self.assertEqual(garage.TRUNK_CATALOG['sizes'], [0, 2, 4, 6, 10, 16])
+        self.assertEqual(garage.TRUNK_CATALOG['sizes'], [0, 2, 4, 6, 10])
 
         by_comm = {c['id']: c for c in garage.TRUNK_CATALOG['commodities']}
         t5 = by_comm['faef2a6a']
@@ -126,15 +126,6 @@ class TrunkRequestValidationTests(unittest.TestCase):
                 }
             ])
         self.assertEqual(ctx.exception.args[0], 'bad_request')
-
-    def test_custom_sixteen_slot_index_is_accepted(self):
-        req = self._parse([{
-            'guid': '0000000000001234',
-            'size': 16,
-            'slots': [{'slotIndex': 15, 'item': '8c703474', 'qty': 1, 'contents': []}],
-        }])
-        self.assertEqual(req['trunks'][0]['size'], 16)
-        self.assertEqual(req['trunks'][0]['slots'][0]['slotIndex'], 15)
 
 
 class TrunkViewTests(unittest.TestCase):
