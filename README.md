@@ -499,6 +499,10 @@ with a phone layout, for every car parked in your garages, every car you are add
 - **Also in it** (experimental): wheel and window glitch presets, glitch roulette, a Stickers tab, stacked
   liveries, aircraft and boat liveries, snorkels, smoke stacks, police spotlight looks and calling more kinds of
   vehicle.
+- **HD models** (1.60.0): the studio draws Save Garage's own high-detail car files (the game's most detailed models
+  at their own texture sizes, made from the game's files), fetched from savegarage.dev for the car on screen, so there
+  is nothing to download first. An edited car stays in high detail. On by default on a computer, off on phones and
+  slow connections; the **HD models** switch is under Car and in the 3D viewer settings.
 - **High-quality 3D models** (experimental): **Import 3D models** brings high-quality car files from a folder or a
   zip on the PC that runs Save Garage into the studio. They stay on that PC (`ui/mm-hq`) and are not part of Save
   Garage's download. A car with those files is drawn from them, and **Use high-quality models** switches back to Save
@@ -628,6 +632,12 @@ lists what happened.
 
 LotteWS's tests on the Xbox: the BuckMe balance, Strength level 5, and Focus and Cardio level 4 worked; **9,999 sticky
 bombs and storing a police vehicle didn't**. Restoring a backup and editing an earlier download again weren't tested.
+
+**Open a save from this computer** (on the Xbox cloud saves page) puts someone else's save, or your own from another
+platform, in one of your Xbox slots. Experimental, tested on an Xbox by a player
+([#385](https://github.com/NotHGM/save-garage/issues/385)): a heavily edited PS5 save loaded fine on a stock Xbox, with
+its 100% story, body changes, outfits and the Vicki look (the look needed the save loaded again, as on a PS5). Keep a
+copy of your save.
 
 ### Jailbroken PS5, or no Data Transfer (experimental)
 
