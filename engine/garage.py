@@ -1281,12 +1281,12 @@ TRUNK_BAGS = (
 # were raw codes in #227; each is in a stash bag of a game-written save (1.57.0: Half Brick Cocaine, Imitation Jewelry,
 # Acid and Jewelry; Shrooms in one more).
 TRUNK_COMMODITIES = (
-    {'id': 'faef2a6a', 'label': 'Marked Bills T5', 'unitValue': 180, 'bag': '0f8b3aa4'},
-    {'id': '4d394efd', 'label': 'Marked Bills T4', 'unitValue': None, 'bag': '0f8b3aa4'},
-    {'id': '0e75d177', 'label': 'Marked Bills T3', 'unitValue': None, 'bag': '0f8b3aa4'},
-    {'id': '20b875fc', 'label': 'Marked Bills T2', 'unitValue': None, 'bag': '970d49ae'},
-    {'id': '38aa25df', 'label': 'Marked Bills T1', 'unitValue': None, 'bag': '8c703474'},
-    {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1200, 'bag': '8c703474'},
+    {'id': 'faef2a6a', 'label': 'Marked Bills T5', 'unitValue': 3600, 'bag': '0f8b3aa4'},
+    {'id': '4d394efd', 'label': 'Marked Bills T4', 'unitValue': 2500, 'bag': '0f8b3aa4'},
+    {'id': '0e75d177', 'label': 'Marked Bills T3', 'unitValue': 2200, 'bag': '0f8b3aa4'},
+    {'id': '20b875fc', 'label': 'Marked Bills T2', 'unitValue': 1900, 'bag': '970d49ae'},
+    {'id': '38aa25df', 'label': 'Marked Bills T1', 'unitValue': 1650, 'bag': '8c703474'},
+    {'id': 'e60d02f5', 'label': 'Cocaine', 'unitValue': 1600, 'bag': '8c703474'},
     {'id': 'c4068de5', 'label': 'Half Brick Cocaine', 'unitValue': None, 'bag': '970d49ae'},
     {'id': '446b2ffd', 'label': 'Crystal (Meth)', 'unitValue': 830, 'bag': '8c703474'},
     {'id': 'befb879f', 'label': 'Weed', 'unitValue': 0, 'bag': '8c703474'},

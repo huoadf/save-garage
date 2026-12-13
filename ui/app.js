@@ -17446,8 +17446,9 @@
       if (!src && !swBg && !label) return;
       cur = el;
       const sub = el.querySelector?.('.st-row-v, .st-opt-v, .st-car-g')?.textContent?.trim() || '';
-      const angM = !src && label.match(/(?:steering\s*angle|camber|angle)\s*([+-]?\d+(?:\.\d+)?)/i);
-      const deg = angM ? Math.max(-48, Math.min(48, parseFloat(angM[1]) * 28)) : null;
+      const angM = !src && label.match(/(?:steering\s*angle|camber|angle)\s*([+-]?\d+(?:\.\d+)?)(°)?/i);
+      const rawV = angM ? parseFloat(angM[1]) : null;
+      const deg = rawV !== null ? Math.max(-85, Math.min(85, (angM[2] || Math.abs(rawV) > 5) ? rawV : rawV * 28)) : null;
       const svgAng = deg !== null ? `<svg class="sg-hover3d-pic" viewBox="0 0 240 135" aria-hidden="true"><rect width="240" height="135" fill="#0b0a14"/><line x1="120" y1="18" x2="120" y2="117" stroke="rgba(255,255,255,.12)" stroke-dasharray="4 4"/><rect x="74" y="34" width="92" height="68" rx="14" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2"/><g transform="translate(64 48) rotate(${deg})"><rect x="-9" y="-20" width="18" height="40" rx="5" fill="#a78bfa" stroke="#f4f2ff" stroke-width="1.5"/></g><g transform="translate(176 48) rotate(${deg})"><rect x="-9" y="-20" width="18" height="40" rx="5" fill="#a78bfa" stroke="#f4f2ff" stroke-width="1.5"/></g><text x="120" y="124" text-anchor="middle" fill="#c4b5fd" font-size="11" font-family="system-ui,sans-serif">${esc(angM[1])} (${deg > 0 ? '+' : ''}${Math.round(deg)}°)</text></svg>` : '';
       const media = src ? `<img class="sg-hover3d-pic" src="${esc(src)}" alt="" width="240" height="135">`
         : svgAng ? svgAng
@@ -18513,19 +18514,24 @@
       if (!car) return;
       const st = pmStore(s.file, car, false);
       for (const k of Object.keys(st)) if (k.startsWith('mg:off:')) delete st[k];
+      (GE.viewer?.root || GE.viewer?.scene)?.traverse?.(o => { if (o.userData?.sgStripped) { o.visible = true; delete o.userData.sgStripped; } });
+      GE.viewer?.render?.();
       pmDropEmpty(s.file, car); gaTidy(s.file); geRefresh(); return;
     }
     if (a === 'st-strip-quick') {
       const car = geCar();
       if (!car) return;
-      const rx = new RegExp(b.dataset.k || '', 'i');
+      const key = b.dataset.k || '';
+      const pat = {hood: /hood|bonnet/i, plate: /plate|licen/i, bumper: /bumper/i, door: /door/i, roof: /roof/i}[key] || new RegExp(key, 'i');
       const hex = x => (x >>> 0).toString(16).padStart(8, '0');
       const st = pmStore(s.file, car, true);
       for (const w of (car.v?.mods?.words || [])) {
         const k = typeof w === 'number' ? hex(w) : String(w);
         const nm = (typeof stName === 'function' && stName(s.file, k)) || (typeof stHmvName === 'function' && stHmvName(k)) || '';
-        if (nm && rx.test(nm)) st['mg:off:' + k] = {from: car.model, slot: k, part: k, put: [], drop: [k], mg: true};
+        if (nm && pat.test(nm)) st['mg:off:' + k] = {from: car.model, slot: k, part: k, put: [], drop: [k], mg: true};
       }
+      (GE.viewer?.root || GE.viewer?.scene)?.traverse?.(o => { if (o.name && pat.test(o.name)) { o.visible = false; (o.userData ||= {}).sgStripped = true; } });
+      GE.viewer?.render?.();
       gaTidy(s.file); geRefresh(); return;
     }
     if (a === 'st-rand-build') {
