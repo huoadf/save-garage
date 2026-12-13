@@ -94,4 +94,21 @@ if __name__ == '__main__':
         import bootstrap                # installs an update downloaded earlier, before the app's modules load
         bootstrap.run(BASE)
         import app
+        if FROZEN and os.environ.get('SAVEGARAGE_NO_BROWSER') != '1':
+            try:
+                import threading, time, socket, webview
+                os.environ['SAVEGARAGE_NO_BROWSER'] = '1'
+                port = int(os.environ.get('SAVEGARAGE_PORT', '7283'))
+                threading.Thread(target=app.main, daemon=True).start()
+                for _ in range(100):
+                    try:
+                        with socket.create_connection(('127.0.0.1', port), timeout=0.15):
+                            break
+                    except OSError:
+                        time.sleep(0.1)
+                webview.create_window('Save Garage Custom', f'http://127.0.0.1:{port}/', width=1380, height=900, min_size=(960, 640))
+                webview.start()
+                os._exit(0)
+            except Exception:
+                pass
         app.main()
