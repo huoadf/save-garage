@@ -17499,7 +17499,11 @@
       : `<button type="button" class="st-opt" data-act="st-mg-off" data-m="${esc(r.m)}" data-w="${esc(r.w)}"><span class="st-opt-n">${esc(r.label)}</span><span class="st-only">Remove</span></button>`;
     const namedHtml = named.length ? `<div class="st-list">${named.map(renderBtn).join('')}</div>` : '<p class="st-note">No named body/plate parts found in this car’s current words.</p>';
     const rawHtml = unnamed.length ? `<details class="st-more-raw"><summary class="st-note">Other raw part hashes (${unnamed.length})</summary><div class="st-list">${unnamed.map(renderBtn).join('')}</div></details>` : '';
-    return `<div class="st-body"><p class="st-note">Experimental: drop parts from this car (plate, roof, hood, doors, bumpers, panels). Click a removed part to restore it.</p>${namedHtml}${rawHtml}</div>`;
+    const quick = `<div class="st-chips">
+      ${[['hood', 'Strip Hood'], ['plate', 'Strip Plate'], ['bumper', 'Strip Bumpers'], ['door', 'Strip Doors'], ['roof', 'Strip Roof']].map(([k, l]) => `<button type="button" class="st-chip" data-act="st-strip-quick" data-k="${k}">${ic('trash')}${esc(l)}</button>`).join('')}
+      ${offMap.size ? `<button type="button" class="st-chip is-on" data-act="st-strip-restore">${ic('refresh')}Restore All (${offMap.size})</button>` : ''}
+    </div>`;
+    return `<div class="st-body"><p class="st-note">Experimental: drop parts from this car (plate, roof, hood, doors, bumpers, panels). Click a removed part to restore it.</p>${quick}${namedHtml}${rawHtml}</div>`;
   }
   function stEditor(s, plan) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
@@ -17793,6 +17797,7 @@
       return ps.length ? `<h4 class="st-gh">${esc(T(label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${ps.map(btn).join('')}` : '';
     }).join('') + (tyres.length ? `<h4 class="st-gh">${esc(T('Glitched tires'))} ${riskTag('experimental')}</h4><p class="st-note">${esc(T('This livery makes the whole tires white on some vehicles.'))} ${esc(T(MM_X_NOTE))}</p>${tyres.map(btn).join('')}` : '') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))} ${riskTag('experimental')}</h4>
+      <div class="st-chips"><button type="button" class="st-chip" data-act="st-rand-build">${ic('sparkles')}Randomize car</button></div>
       <p class="st-note">${esc(T('A click puts a look on, another click takes it off. They add up. Parts from other cars are written even with Experimental off, the same as in Merge Cars.'))}</p>
       ${looks || `<p class="st-note">${esc(T(src.wait ? 'Looking up this car’s parts…' : 'Nothing to change here on this car.'))}</p>`}`;
   }
@@ -18101,6 +18106,7 @@
   function stMerge(s, car, X) {
     const writes = pmWrites(s.file, car), from = ST.mgFrom, G = pmGarage(), cd = stCarData(car.model), sd = stData();
     const head = `<h4 class="st-gh">${PM_BADGE} ${esc(T('Merge cars'))} ${riskTag('experimental')}</h4>
+      <div class="st-chips"><button type="button" class="st-chip" data-act="st-exit" data-to="merge">${ic('plus')}Planes, trains & all vehicles (Workbench)</button></div>
       <p class="st-note">${esc(T(writes ? 'Put a part of any other car on this one. It takes the place of this car’s own part of that kind and is written when you save edits, like the Workbench’s merges. A part made for another car may sit differently or be left off by the game: keep a backup.' : 'Put a part of any other car on this one. Shown in 3D only: this car isn’t parked in a garage of this save.'))}</p>`;
     // 1.57.0 (studiomerge): Save Garage's own Parts from other cars (the Mod shop's, 1.55.0: graded Fits, May not show,
     // Can't be fitted, written as partSwaps with Experimental on) under the studio's merges, as the same section
@@ -18502,6 +18508,39 @@
   function stAct(b) {
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
+    if (a === 'st-strip-restore') {
+      const car = geCar();
+      if (!car) return;
+      const st = pmStore(s.file, car, false);
+      for (const k of Object.keys(st)) if (k.startsWith('mg:off:')) delete st[k];
+      pmDropEmpty(s.file, car); gaTidy(s.file); geRefresh(); return;
+    }
+    if (a === 'st-strip-quick') {
+      const car = geCar();
+      if (!car) return;
+      const rx = new RegExp(b.dataset.k || '', 'i');
+      const hex = x => (x >>> 0).toString(16).padStart(8, '0');
+      const st = pmStore(s.file, car, true);
+      for (const w of (car.v?.mods?.words || [])) {
+        const k = typeof w === 'number' ? hex(w) : String(w);
+        const nm = (typeof stName === 'function' && stName(s.file, k)) || (typeof stHmvName === 'function' && stHmvName(k)) || '';
+        if (nm && rx.test(nm)) st['mg:off:' + k] = {from: car.model, slot: k, part: k, put: [], drop: [k], mg: true};
+      }
+      gaTidy(s.file); geRefresh(); return;
+    }
+    if (a === 'st-rand-build') {
+      const car = geCar();
+      if (!car) return;
+      const G = pmGarage() || {};
+      const pool = PM_PRESETS.filter(p => !p.combo && (!p.from || G[p.from]));
+      const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+      for (let i = 0; i < 3 && pool.length; i++) {
+        const p = pick(pool);
+        if (p) pmPreset(s, car, p.id, true);
+      }
+      mmKeep(s.file, car); pmDropEmpty(s.file, car); if (pmWrites(s.file, car)) gaTidy(s.file);
+      geRefresh(); return;
+    }
     if (a === 'st-version') {
       const version = ['auto', 'savegarage', 'mymods156'].includes(b.dataset.version) ? b.dataset.version : 'auto';
       ST.editorVersion = version; ST.g = false; ST.all = false; ST.slot = ''; ST.ch = 0; ST.cat = 'body'; ST.q = ''; ST.y = 0;
@@ -20926,6 +20965,7 @@
         return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n">${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}` : '';
     }).join('') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <div class="st-chips"><button type="button" class="st-chip" data-act="st-rand-build">${ic('sparkles')}Randomize car</button></div>
       <p class="st-note">${esc(T('Save this car’s whole tune under a name, put it on another car in one click, or pass it on as a code. A part the other car has no list for goes on through Merge.'))}</p>
       <div class="st-pre-f"><input type="text" data-st-pre-name maxlength="40" placeholder="${esc(T('Preset name'))}" autocomplete="off"><button type="button" class="st-chip" data-act="st-pre-save" ${nNow ? '' : 'disabled'}>${ic('plus')}${esc(T('Save this car'))} (${nf.format(nNow)})</button></div>
       ${my}
@@ -21000,7 +21040,8 @@
     return Object.entries(pmStore(s.file, car, false)).filter(([, m]) => m?.from && !m.lt && (m.put || []).length && !m.gone);   // lt: a neon or tint pick (stLightPick), listed in Lights
   }
   function stMergeHq(s, car, hq, X) {
-    const head = `<h4 class="st-gh">${PM_BADGE} ${esc(T('Merge cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>`;
+    const head = `<h4 class="st-gh">${PM_BADGE} ${esc(T('Merge cars'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <div class="st-chips"><button type="button" class="st-chip" data-act="st-exit" data-to="merge">${ic('plus')}Planes, trains & all vehicles (Workbench)</button></div>`;
     if (!hq || hq === 'wait') return `<div class="st-list">${head}<p class="st-note">${esc(T(hq === 'wait' ? 'Loading…' : 'Merging in high quality needs a car with high-quality files. For this one use the Workbench (More), which merges on Save Garage’s models.'))}</p>
       <button type="button" class="st-row" data-act="st-exit" data-to="merge"><span class="st-row-n">${esc(T('Workbench: parts from other cars'))}</span><span class="st-row-v"></span>${ic('chevron-right')}</button></div>`;
     const writes = pmWrites(s.file, car), from = ST.mgFrom, hex = w => (w >>> 0).toString(16).padStart(8, '0');
@@ -21988,7 +22029,7 @@
   const MM_WHEEL = ['invtyres', 'dozerhubs', 'trainaxles', 'fuelrimA', 'fuelrimB', 'balloontyres', 'widetyres', 'unsure', 'fuelwide', 'fuelwideB', 'triple',
     'jettyres', 'invwheels', 'stripetest', 'blackglass', 'smashglass', 'jetcam', 'busglass'];
   const MM_CATS = [['all', 'All'], ['on', 'On this car'], ['work', 'Trucks and work'], ['police', 'Police and lights'], ['guns', 'Weapons'],
-    ['air', 'Air and water'], ['road', 'Off-road and engine'], ['fun', 'Fun'], ['wheels', 'Wheel and window glitches']];
+    ['air', 'Air and water'], ['road', 'Off-road and engine'], ['fun', 'Fun'], ['wheels', 'Wheel and window glitches'], ['glitch', 'Glitch liveries']];
   const MM_CAT_OF = Object.fromEntries([
     ['wheels', MM_WHEEL.join(' ')],
     ['work', 'tow bigtow bigrig towrig flatbed mixer tanker cage dumpbed boxbed iotabed mulebox sleeper fueltanks loader digger claw sprayer spraytank ladder freightcar towhitch towhitch2 sparewheel'],
