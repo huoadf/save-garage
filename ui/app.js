@@ -6131,6 +6131,8 @@
   function stLookCss(v = stLookNow()) {
     const sg = document.querySelector('link[href^="mm-studio.css"]'), mm = document.querySelector('link[href^="mm-studio-mymods.css"]');
     if (!sg || !mm) return;
+    mm.disabled = v !== 'mymods';
+    sg.disabled = v === 'mymods';
     mm.toggleAttribute('disabled', v !== 'mymods');
     sg.toggleAttribute('disabled', v === 'mymods');
   }
@@ -17213,7 +17215,7 @@
     editorVersion: (() => { try { return localStorage.getItem('sg-car-editor-version') || 'auto'; } catch { return 'auto'; } })()};   // EXPCODES' FORK: the high-quality studio's own (stEditorHq)
   const ST_MINE = 'A pick here is the Mod shop’s own edit and is written the same way. Keep a backup of your save.';
   const ST_CATS = [['car', 'Car', 'car'], ['presets', 'Presets', 'sparkles'], ['paint', 'Paint', 'palette'], ['wheels', 'Wheels', 'gauge'], ['body', 'Body', 'car'],
-    ['lights', 'Lights', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['trunk', 'Trunk', 'trunk'], ['merge', 'Merge', 'plus'], ['more', 'More', 'sliders']];
+    ['lights', 'Lights', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['trunk', 'Trunk', 'trunk'], ['strip', 'Strip', 'trash'], ['merge', 'Merge', 'plus'], ['more', 'More', 'sliders']];
   // 1.57.1: the Trunk section (Discord: "the trunk editor doesn't appear in the new car editor"): the car's trunk at a
   // glance and the way to the Trunks tab on this car, for every car, where 1.57.0 had a row under Car for a car whose
   // trunk the save holds only
@@ -17255,6 +17257,90 @@
   const stCount = (s, car) => new Set([...Object.keys(gePicks(s.file, car)), ...Object.keys(geSwaps(s.file, car)),
     ...Object.entries(pmStore(s.file, car, false)).filter(([, m]) => m && !m.saved).map(([k]) => 'mm:' + k),
     ...(car.kind === 'car' && gaDraft(s.file).finish?.[car.v.key] ? ['paint:finish'] : [])]).size;
+  (() => {
+    const tip = document.createElement('div');
+    tip.className = 'sg-hover3d';
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    let cur = null;
+    const place = (x, y) => {
+      const w = 248, h = 185;
+      tip.style.left = Math.min(x + 16, window.innerWidth - w) + 'px';
+      tip.style.top = Math.min(y + 16, window.innerHeight - h) + 'px';
+    };
+    main.addEventListener('pointerover', e => {
+      const el = e.target.closest?.('[data-act="st-pickcar"], [data-act="st-gcar"], [data-act="st-car"], [data-act="ga-card-open"], .st-opt, .st-row, .st-swatch, [data-act="st-plate"], [data-act="ga-plate"]');
+      if (!el || el === cur) return;
+      const model = el.dataset.m || el.dataset.key || el.closest?.('[data-model]')?.dataset.model;
+      const C = S.models3d?.manifest?.carpics;
+      const imgEl = el.querySelector?.('img');
+      let src = imgEl?.currentSrc || imgEl?.src || '';
+      if (!src && model && C) {
+        const pic = C.models?.[model] || C.standouts?.[`${model}:${el.dataset.id || ''}`] || '';
+        if (pic) src = `${C.dir}${pic}-320.webp`;
+      }
+      const swEl = el.querySelector?.('.st-sw, .st-dot, [style*="background"]');
+      const swBg = !src && swEl ? getComputedStyle(swEl).backgroundColor : '';
+      const has3d = !!(model && m3dFor('vehicle', model));
+      const label = el.querySelector?.('.st-opt-n, .st-row-n, .st-car-n, .ga-card-n')?.textContent?.trim() || el.getAttribute?.('aria-label') || el.textContent?.trim()?.slice(0, 48) || model || '';
+      if (!src && !swBg && !label) return;
+      cur = el;
+      const sub = el.querySelector?.('.st-row-v, .st-opt-v, .st-car-g')?.textContent?.trim() || '';
+      const angM = !src && label.match(/(?:steering\s*angle|camber|angle)\s*([+-]?\d+(?:\.\d+)?)/i);
+      const deg = angM ? Math.max(-48, Math.min(48, parseFloat(angM[1]) * 28)) : null;
+      const svgAng = deg !== null ? `<svg class="sg-hover3d-pic" viewBox="0 0 240 135" aria-hidden="true"><rect width="240" height="135" fill="#0b0a14"/><line x1="120" y1="18" x2="120" y2="117" stroke="rgba(255,255,255,.12)" stroke-dasharray="4 4"/><rect x="74" y="34" width="92" height="68" rx="14" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2"/><g transform="translate(64 48) rotate(${deg})"><rect x="-9" y="-20" width="18" height="40" rx="5" fill="#a78bfa" stroke="#f4f2ff" stroke-width="1.5"/></g><g transform="translate(176 48) rotate(${deg})"><rect x="-9" y="-20" width="18" height="40" rx="5" fill="#a78bfa" stroke="#f4f2ff" stroke-width="1.5"/></g><text x="120" y="124" text-anchor="middle" fill="#c4b5fd" font-size="11" font-family="system-ui,sans-serif">${esc(angM[1])} (${deg > 0 ? '+' : ''}${Math.round(deg)}°)</text></svg>` : '';
+      const media = src ? `<img class="sg-hover3d-pic" src="${esc(src)}" alt="" width="240" height="135">`
+        : svgAng ? svgAng
+        : (swBg && swBg !== 'rgba(0, 0, 0, 0)' ? `<div class="sg-hover3d-pic" style="background:${esc(swBg)}"></div>` : '');
+      if (!media) return;
+      cur = el;
+      tip.classList.toggle('is-workshop', stLookNow() === 'mymods' || !!ST.hqWay);
+      tip.innerHTML = `${media}<div class="sg-hover3d-body"><span class="sg-hover3d-name">${esc(label)}${sub && sub !== label ? ` · ${esc(sub)}` : ''}</span>${has3d ? '<span class="sg-hover3d-badge">3D</span>' : ''}</div>`;
+      tip.hidden = false;
+      place(e.clientX, e.clientY);
+    });
+    main.addEventListener('pointermove', e => { if (!tip.hidden) place(e.clientX, e.clientY); });
+    main.addEventListener('pointerout', e => {
+      if (cur && !cur.contains(e.relatedTarget)) { cur = null; tip.hidden = true; }
+    });
+  })();
+  function stStrip(s, car, hq) {
+    const pm = S.ga.ge.pm?.[car.id] || {};
+    const offMap = new Map(Object.entries(pm).filter(([k]) => k.startsWith('mg:off:')).map(([k, v]) => [String(v.part || k.slice(7)), k]));
+    const named = [], unnamed = [];
+    const seen = new Set();
+    const prio = /plate|hood|roof|bumper|fender|door|skirt|panel|spoiler|trunk|mirror|grille|exhaust|window|wing/i;
+    const hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const resolve = k => {
+      const n = parseInt(k, 16);
+      return (typeof stName === 'function' && stName(s.file, k))
+        || (typeof stHmvName === 'function' && (stHmvName(k) || stHmvName(n)))
+        || MMHQ.game?.names?.[k] || MMHQ.game?.names?.[n] || '';
+    };
+    const addRow = (w, m, fallbackLabel = '') => {
+      const k = typeof w === 'number' ? hex(w) : String(w);
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      const offK = offMap.get(k);
+      const label = fallbackLabel || resolve(k);
+      if (label) named.push({label, w: k, m: m || car.model, offK, hi: prio.test(label)});
+      else unnamed.push({label: k, w: k, m: m || car.model, offK});
+    };
+    if (hq?.factory) {
+      for (const f of hq.factory) {
+        if (f?.w != null) addRow(f.w, f.m || car.model, f.slot || f.name || '');
+      }
+    }
+    for (const w of (car.v?.mods?.words || [])) addRow(w, car.model);
+    named.sort((a, b) => (b.hi - a.hi) || a.label.localeCompare(b.label));
+    if (!named.length && !unnamed.length) return `<div class="st-body"><p class="st-note">No removable factory part words found on this car yet.</p></div>`;
+    const renderBtn = r => r.offK
+      ? `<button type="button" class="st-opt is-on" data-act="st-mg-del" data-k="${esc(r.offK)}"><span class="st-opt-n">${esc(r.label)}</span><span class="st-tag">Removed · Restore</span></button>`
+      : `<button type="button" class="st-opt" data-act="st-mg-off" data-m="${esc(r.m)}" data-w="${esc(r.w)}"><span class="st-opt-n">${esc(r.label)}</span><span class="st-only">Remove</span></button>`;
+    const namedHtml = named.length ? `<div class="st-list">${named.map(renderBtn).join('')}</div>` : '<p class="st-note">No named body/plate parts found in this car’s current words.</p>';
+    const rawHtml = unnamed.length ? `<details class="st-more-raw"><summary class="st-note">Other raw part hashes (${unnamed.length})</summary><div class="st-list">${unnamed.map(renderBtn).join('')}</div></details>` : '';
+    return `<div class="st-body"><p class="st-note">Experimental: drop parts from this car (plate, roof, hood, doors, bumpers, panels). Click a removed part to restore it.</p>${namedHtml}${rawHtml}</div>`;
+  }
   function stEditor(s, plan) {
     const E = S.ga.ge, cars = geCars(s, plan), X = gaIndex(S.garage[s.file]);
     const versionSwitch = () => `<div class="st-version-switch" role="group" aria-label="${esc(T('Version'))}">
@@ -17302,6 +17388,7 @@
     let panel;
     if (ST.all) panel = stAllCars(X);
     else if (ST.cat === 'view' && typeof stViewPanel === 'function') panel = stViewPanel();   // EXPCODES' FORK: 3D VIEWER SETTINGS
+    else if (ST.cat === 'strip') panel = stStrip(s, car, null);
     else if (ST.cat === 'merge') panel = stMerge(s, car, X);   // EXPCODES' FORK 1.57.0: MERGE (STUDIO PARITY)
     else if (ST.cat === 'car' && ST.hmv && HD.d?.kinds?.[ST.hmv]) panel = stHmvList(s, car, X);   // 1.57.0: HANDLING FROM OTHER CARS
     else if (open) {
@@ -17541,8 +17628,8 @@
     const btn = p => { const on = pmPresetOn(set, p);
       return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n" data-no-i18n>${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; };
     const tyres = src.gv ? mmGlPresets().filter(p => p.from === '97e55d11') : [];
-    const looks = src.gv ? MM_CATS.filter(c => !['all', 'on', 'wheels'].includes(c[0])).map(([k, label]) => {
-      const ps = PM_PRESETS.filter(p => !p.combo && MM_CAT_OF[p.id] === k && G[p.from]);
+    const looks = src.gv ? MM_CATS.filter(c => !['all', 'on'].includes(c[0])).map(([k, label]) => {
+      const ps = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === k && (!p.from || G[p.from]));
       return ps.length ? `<h4 class="st-gh">${esc(T(label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${ps.map(btn).join('')}` : '';
     }).join('') + (tyres.length ? `<h4 class="st-gh">${esc(T('Glitched tires'))} ${riskTag('experimental')}</h4><p class="st-note">${esc(T('This livery makes the whole tires white on some vehicles.'))} ${esc(T(MM_X_NOTE))}</p>${tyres.map(btn).join('')}` : '') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('One-click looks'))} ${riskTag('experimental')}</h4>
@@ -18259,7 +18346,11 @@
       const version = ['auto', 'savegarage', 'mymods156'].includes(b.dataset.version) ? b.dataset.version : 'auto';
       ST.editorVersion = version; ST.g = false; ST.all = false; ST.slot = ''; ST.ch = 0; ST.cat = 'body'; ST.q = ''; ST.y = 0;
       try { localStorage.setItem('sg-car-editor-version', version); } catch { /* private storage */ }
-      geRefresh(); return;
+      if (version === 'mymods156') stLookPick('mymods');
+      else if (version === 'savegarage') stLookPick('sg');
+      geRefresh();
+      if (version === 'auto') stLookPick(ST.hqWay ? 'mymods' : 'sg');
+      return;
     }
     // EXPCODES' FORK: the high-quality studio's clicks (stActHq), and its buttons on this one
     if (a !== 'st-enter' && a !== 'st-exit' && (ST.hqWay || ['st-addcar', 'st-carbon-at', 'st-chclose', 'st-chopen', 'st-dec', 'st-fav', 'st-gall', 'st-gcar', 'st-gclose', 'st-gno3d', 'st-gown', 'st-hand', 'st-help', 'st-hsec', 'st-hq-close', 'st-hq-go', 'st-hq-import', 'st-hq-later', 'st-hq-open', 'st-hq-path', 'st-light', 'st-liv-all', 'st-light-pick', 'st-noop', 'st-rz-all', 'st-rz-roll', 'st-swmode'].includes(a)) && typeof stActHq === 'function') { stActHq(b); return; }
@@ -19004,7 +19095,7 @@
   // list), the cars along the bottom, and Undo, Redo and Done on top. Picks go through the Mod shop's own code
   // (geSelect), so they are the same edits and are written the same way by Save edits.
   const ST_CATS_HQ = [['car', 'Car', 'car'], ['paint', 'Paint', 'palette'], ['wheels', 'Wheels', 'gauge'], ['body', 'Body', 'car'],
-    ['lights', 'Lights & windows', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['merge', 'Merge', 'plus'], ['discover', 'Discover', 'heart'], ['presets', 'Presets', 'sparkles'], ['more', 'More', 'sliders']];
+    ['lights', 'Lights & windows', 'sparkles'], ['interior', 'Interior', 'user'], ['plate', 'Plate', 'tag'], ['strip', 'Strip', 'trash'], ['merge', 'Merge', 'plus'], ['discover', 'Discover', 'heart'], ['presets', 'Presets', 'sparkles'], ['more', 'More', 'sliders']];
   // EXPCODES' FORK: the game's hidden lists a car has. Those with a place of their own (handling, door colours, window tints)
   // stay there; every other one is listed under More, as it is in the data
   const ST_HID_ELSE = new Set(['Swap the handling ID', 'Increases or Decreases max steering angle', 'Engine', 'Torque + Weight Reduction', 'Intakes', 'Slot for adding forced induction (turbo, supercharger)',
@@ -19344,6 +19435,7 @@
     else if (ST.all) panel = stAllCarsHq(X);                        // EXPCODES' FORK: every vehicle of the game
     else if (ST.cat === 'view') panel = stViewPanel();               // EXPCODES' FORK: 3D VIEWER SETTINGS
     else if (ST.cat === 'discover') panel = stDiscover(s, car, hq, CH, X);   // EXPCODES' FORK: FAVOURITES AND RANDOMIZER
+    else if (ST.cat === 'strip') panel = stStrip(s, car, hq);
     else if (ST.cat === 'merge') panel = stMergeHq(s, car, hq, X);   // EXPCODES' FORK: MERGE IN 3D
     else if (ST.cat === 'car' && ST.hand && CH && MMHQ.handling?.[ST.hand]) panel = stHandList(s, car, CH, X);   // EXPCODES' FORK: HANDLING
     else if (ST.cat === 'wheels' && ST.dec && CH && !stDecOwn(CH)) panel = stDecList(s, car, CH, X);   // EXPCODES' FORK: TYRE DECALS ON EVERY CAR
@@ -20668,11 +20760,9 @@
       + ST_BUILTIN.filter(p => mmHqCar(p.model)).map(p => `<div class="st-mg-on" title="${esc(p.what)}"><span class="st-row-n" data-no-i18n>${esc(p.name)}<small>${esc(T('Ready-made'))} · ${esc(T('Experimental'))} · ${nf.format(p.items.length)} ${esc(T('parts'))}</small></span>
         <span class="st-pre-b"><button type="button" class="st-chip" data-act="st-pre-apply" data-id="${esc(p.id)}" ${M ? '' : 'disabled'}>${ic('check')}${esc(T('Apply'))}</button></span></div>`).join('');
     const G = pmGarage() || {}, src = geSource(car);
-    const looks = src.gv ? MM_CATS.filter(c => c[0] !== 'all' && c[0] !== 'on' && c[0] !== 'wheels').map(([k, label]) => {
-      // the livery glitches: only the Mammatus ones stay, as "Glitched tires"
-      const tyre = k === 'glitch';
-      const ps = PM_PRESETS.filter(p => !p.combo && MM_CAT_OF[p.id] === k && G[p.from] && (!tyre || /mammatus/i.test(p.name)));
-      return ps.length ? `<h4 class="st-gh">${esc(T(tyre ? 'Glitched tires' : label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${tyre ? `<p class="st-note">${esc(T('This livery makes the whole tires white on some vehicles.'))}</p>` : ''}${ps.map(p => { const on = pmPresetOn(set, p) || pmPresetSaved(set, car, p);
+    const looks = src.gv ? MM_CATS.filter(c => c[0] !== 'all' && c[0] !== 'on').map(([k, label]) => {
+      const ps = PM_PRESETS.filter(p => MM_CAT_OF[p.id] === k && (!p.from || G[p.from]));
+      return ps.length ? `<h4 class="st-gh">${esc(T(label))} <span class="st-only">${nf.format(ps.length)}</span></h4>${ps.map(p => { const on = pmPresetOn(set, p) || pmPresetSaved(set, car, p);
         return `<button type="button" class="st-opt${on ? ' is-on' : ''}" data-act="st-preset" data-id="${esc(p.id)}" aria-pressed="${on}" title="${esc(p.what || '')}"><span class="st-opt-n">${esc(p.name)}</span>${on ? `<span class="st-check">${ic('check')}</span>` : ''}</button>`; }).join('')}` : '';
     }).join('') : '';
     return `<h4 class="st-gh">${PM_BADGE} ${esc(T('My presets'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
@@ -21531,50 +21621,129 @@
   }
   // one-click looks: a donor's parts by slot name and/or its lights-and-extras kits; presets add up (monster + police)
   const PM_PRESETS = [
-    // EXPCODES' FORK 1.57.0 (my-mods branch): WHEEL AND WINDOW GLITCHES, found by him with the glitch roulette
-    // on a PS5 (7 and 8 Dec 2026): one part of another vehicle each, written as a record word next to the car's own
-    // (perf entries). Offered only where Save Garage's own 3D data has that word for that vehicle (mmPresetOk), and
-    // EXPERIMENTAL (MM_X): no game-made save holds them
+    // MY MODS: WHEEL GLITCHES (found with the glitch roulette, 7 Dec 2026): one trailer/truck sticker each, raw record words
     {id: 'invtyres', name: 'Invisible tyres', what: 'The tyres vanish, the rims stay, and the car drives normally (a livestock trailer sticker)', from: 'ea794ba2', perf: {put: ['70c21975'], rows: []}},
-    {id: 'dozerhubs', name: 'Bulldozer hubs', what: 'Steel bulldozer hubs stick far out of every wheel, on deep bolted truck rims (the bulldozer’s rims)', from: '7074f39d', perf: {put: ['b28fba01'], rows: []}},
-    {id: 'jettyres', name: 'Aircraft tyres', what: 'The tyre the planes share (jet, Duster, Mammatus): fat chunky tyres; on the Kamacho only the back ones changed', from: '8e6971d3', perf: {put: ['cb364a52'], rows: []}},
-    {id: 'trainaxles', name: 'Train axles', what: 'A long steel axle pin sticks out of every wheel (the train engine’s rims)', from: '3c8e7b9d', perf: {put: ['c6330e20'], rows: []}},
-    {id: 'fuelrimA', name: 'Jet fuel trailer rims A', what: 'A trailer rim (the jet fuel trailer’s first one), looked good on the Carbonizzare', from: '65770e12', perf: {put: ['b0bbc720'], rows: []}},
-    {id: 'fuelrimB', name: 'Jet fuel trailer rims B', what: 'A trailer rim (the jet fuel trailer’s second one), looked good on the Comet S2', from: '65770e12', perf: {put: ['e29faaef'], rows: []}},
-    {id: 'balloontyres', name: 'Balloon slicks', what: 'Fat round slick tyres with a tiny rim, low grip, fun to slide (the Cruiser bicycle’s tyre)', from: '1aba13b5', perf: {put: ['ad43cd58'], rows: []}},
-    {id: 'widetyres', name: 'Wide balloon tyres', what: 'Like Balloon slicks but much wider, with a hollow hub (the Scorcher bicycle’s tyre)', from: 'f4e1aa15', perf: {put: ['35864086'], rows: []}},
-    {id: 'unsure', name: 'Golf cart wheels', what: 'Wide off-road wheels (the golf cart hot rod’s rear rim)', from: '77f52591', perf: {put: ['66e1b7cf'], rows: []}},
-    {id: 'fuelwide', name: 'Fuel rims and wide tyres', what: 'Jet fuel trailer rims A on the very wide Scorcher tyres, both show', from: '65770e12', perf: {put: ['b0bbc720', '35864086'], rows: []}},
-    {id: 'fuelwideB', name: 'Fuel rims B and wide tyres', what: 'Jet fuel trailer rims B on the very wide Scorcher tyres, both show, very wide', from: '65770e12', perf: {put: ['e29faaef', '35864086'], rows: []}},
-    {id: 'triple', name: 'Hubs, fuel rims and wide tyres', what: 'Bulldozer hubs, jet fuel trailer rims A and the very wide Scorcher tyres, all three show', from: '7074f39d', perf: {put: ['b28fba01', 'b0bbc720', '35864086'], rows: []}},
+    {id: 'dozerhubs', name: 'Bulldozer hubs', what: 'Steel bulldozer hubs stick far out of every wheel, on deep bolted truck rims (the bulldozer’s rims, found 8 Dec)', from: '7074f39d', perf: {put: ['b28fba01'], rows: []}},
+    {id: 'jettyres', name: 'Aircraft tyres', what: 'The tyre every plane shares (jet, Duster, Mammatus): fat chunky tyres; on the Kamacho only the back ones changed. Found 8 Dec', from: '8e6971d3', perf: {put: ['cb364a52'], rows: []}},
+    {id: 'trainaxles', name: 'Train axles', what: 'A long steel axle pin sticks out of every wheel (the train engine’s rims, found 8 Dec)', from: '3c8e7b9d', perf: {put: ['c6330e20'], rows: []}},
+    {id: 'fuelrimA', name: 'Jet fuel trailer rims A', what: 'A trailer rim (the jet fuel trailer, first one), looked cool on the Carbonizzare. Found 8 Dec', from: '65770e12', perf: {put: ['b0bbc720'], rows: []}},
+    {id: 'fuelrimB', name: 'Jet fuel trailer rims B', what: 'A trailer rim (the jet fuel trailer, second one), looked cool on the Comet S2. Found 8 Dec', from: '65770e12', perf: {put: ['e29faaef'], rows: []}},
+    {id: 'balloontyres', name: 'Balloon slicks', what: 'Fat round slick tyres with a tiny rim, low grip, fun to slide (the Cruiser bicycle’s tyre, found on the Furia 8 Dec)', from: '1aba13b5', perf: {put: ['ad43cd58'], rows: []}},
+    {id: 'widetyres', name: 'Wide balloon tyres', what: 'Like Balloon slicks but much wider and more aggressive, with a hollow hub (the Scorcher bicycle’s tyre, found on the Itali RSX 8 Dec)', from: 'f4e1aa15', perf: {put: ['35864086'], rows: []}},
+    {id: 'unsure', name: 'Unsure', what: 'Wide off-road wheels (the golf cart hot rod’s rear rim, found on the Thrax 8 Dec)', from: '77f52591', perf: {put: ['66e1b7cf'], rows: []}},
+    {id: 'fuelwide', name: 'Fuel rims + wide tyres', what: 'Jet fuel trailer rims A on the very wide Scorcher tyres, both show (the combo found on the Coquette 8 Dec)', from: '65770e12', perf: {put: ['b0bbc720', '35864086'], rows: []}},
+    {id: 'fuelwideB', name: 'Fuel rims B + wide tyres', what: 'Jet fuel trailer rims B on the very wide Scorcher tyres, both show, super wide (the combo found on the Itali RSX 8 Dec)', from: '65770e12', perf: {put: ['e29faaef', '35864086'], rows: []}},
+    {id: 'triple', name: 'Hubs + fuel rims + wide tyres', what: 'Bulldozer hubs, jet fuel trailer rims A and the very wide Scorcher tyres, all three show (the combo found on the Zorrusso 8 Dec)', from: '7074f39d', perf: {put: ['b28fba01', 'b0bbc720', '35864086'], rows: []}},
     {id: 'invwheels', name: 'Invisible wheels', what: 'The whole wheel vanishes, only the brake disc shows, and the car drives normally (a Mule sticker)', from: '35ed670b', perf: {put: ['2c16065c'], rows: []}},
-    {id: 'stripetest', name: 'White striped tyres (test)', what: 'A test: the Mammatus livery alone, the best guess for white stripes on the tyres. Take stacked liveries off first', from: '97e55d11', perf: {put: ['b856fb34'], rows: []}},
-    {id: 'blackglass', name: 'Pitch black glass', what: 'The Stanier’s blacked-out windows; can sit out of line, depending on the car. Take other window tests off first', from: 'a7ede74d', perf: {put: ['7bd6cf75', '95f3a6ca'], rows: []}},
-    {id: 'smashglass', name: 'Smashed glass', what: 'The Chino’s windows, drawn smashed with floating shards. Take other window tests off first', from: '14d69010', perf: {put: ['e766cd8d'], rows: []}},
-    {id: 'jetcam', name: 'Far camera (jet glass)', what: 'The jet’s cockpit glass: the driving camera pulls far back, like a drone view. Take other window tests off first', from: '3f119114', perf: {put: ['3cdfaec1'], rows: []}},
-    {id: 'busglass', name: 'Black bus panels', what: 'The rental bus’s windows: big black glass slabs stick out of the car. Take other window tests off first', from: 'be819c63', perf: {put: ['502689bd', '5feb307e'], rows: []}},
+    {id: 'stripetest', name: 'White striped tyres (test)', what: 'TEST: the Mammatus livery alone, the best guess for the white stripes on the tyres. Take the stacked liveries off first', from: '97e55d11', perf: {put: ['b856fb34'], rows: []}},
+    {id: 'blackglass', name: 'Pitch black glass', what: 'The Stanier’s blacked-out windows; pitch black but can sit out of line, depends on the car. Take the window tests off first', from: 'a7ede74d', perf: {put: ['7bd6cf75', '95f3a6ca'], rows: []}},
+    {id: 'smashglass', name: 'Smashed glass', what: 'The Chino’s windows, drawn smashed with floating shards. Take the window tests off first', from: '14d69010', perf: {put: ['e766cd8d'], rows: []}},
+    {id: 'jetcam', name: 'Far camera (jet glass)', what: 'The Jet’s cockpit glass: the driving camera pulls far back, like a drone view. Take the window tests off first', from: '3f119114', perf: {put: ['3cdfaec1'], rows: []}},
+    {id: 'busglass', name: 'Black bus panels', what: 'The rental bus’s windows: big black glass slabs stick out of the car. Take the window tests off first', from: 'be819c63', perf: {put: ['502689bd', '5feb307e'], rows: []}},
     {id: 'police', name: 'Police car', what: 'The ’19 Buffalo’s light bar, lamps, siren and police livery', from: '36f2d2cf', kits: ['3']},
     {id: 'slicktop', name: 'Unmarked police', what: 'The ’19 Buffalo slicktop: hidden lights and siren, no roof bar', from: '36f2d2cf', kits: ['7']},
     {id: 'tow', name: 'Tow truck', what: 'The ’70 Reclaimer Tow’s tow rig and beacons', from: '6e7590fc', kits: ['0']},
-    // EXPCODES' FORK: unique parts, one per spot, so they stack: turret + bed + roof + engine blower + boat motors
+    // MY MODS: unique parts, one per spot, so they stack: turret + bed + roof + engine blower + boat motors
     {id: 'mixer', name: 'Cement mixer', what: 'The Rubble’s spinning cement drum on the back', from: '9a5b1dcc', slots: {truckbed: '37a45766'}},
     {id: 'tanker', name: 'Fuel tanker', what: 'The fuel trailer’s whole tank on your car', from: 'cbb2be0e', slots: {truckbed: '53264451'}},
     {id: 'rollcage', name: 'Roll cage', what: 'The V-STR’s roll cage', from: '56cdee7d', slots: {'75705483': '495f5ea8'}},
     {id: 'clarion', name: 'Clarion top part', what: 'The Clarion’s swappable top part (not the hull: look in 3D)', from: '69f61675', slots: {bodyshell: 'a3fa6600'}},
     {id: 'mast', name: 'Sailboat mast', what: 'The Marquis sailboat’s mast and rigging (replaces this car’s own bodyshell part, if it has one)', from: 'c1ce1183', slots: {bodyshell: 'ef005f65'}},
     {id: 'airboat', name: 'Airboat fan', what: 'The Airgator’s giant propeller and its cage (takes the engine slot: may drop this car’s engine upgrade)', from: '32e37f93', slots: {engine: '3dc66907', '707a6c65': '58959bc6'}},
-    // EXPCODES' FORK 12-07 round 3: rarer parts (look in 3D first; untested in game)
+    // MY MODS 12-07 round 3: rarer parts (look in 3D first; untested in game)
     {id: 'swamproof', name: 'Swamp buggy roof', what: 'The swamp buggy’s roof', from: '12516aec', slots: {roof: '78bf93ce'}},
-    // EXPCODES' FORK 12-07 round 4: emergency and work vehicles (look in 3D first; untested in game)
-    // EXPCODES' FORK 12-07 round 5: parts that carry their own moving joints, like the cement drum that spins (untested in game)
-    // EXPCODES' FORK 1.57.0: the extras the game's mod shops sell on some trucks, for any car
+    // MY MODS 12-07 round 4: emergency and work vehicles (look in 3D first; untested in game)
+    // MY MODS 12-07 round 5: parts that carry their own moving joints, like the cement drum that spins (untested in game)
+    {id: 'planeliv1', name: 'Mallard livery', what: 'The Mallard plane’s livery: in the game it can also show on the tyres', from: '8c0b8052', slots: {livery: '67126331'}},
+    {id: 'planeliv2', name: 'Mammatus livery', what: 'The Mammatus plane’s livery: in the game it can also show on the tyres', from: '97e55d11', slots: {livery: 'b856fb34'}},
+    {id: 'gl_04106ea6', name: "015A livery 1", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '04106ea6'}},
+    {id: 'gl_0a72033c', name: "015A livery 2", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '0a72033c'}},
+    {id: 'gl_0d86a39f', name: "015A livery 3", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '0d86a39f'}},
+    {id: 'gl_27da7e58', name: "015A livery 4", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '27da7e58'}},
+    {id: 'gl_2bd85bbc', name: "015A livery 5", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '2bd85bbc'}},
+    {id: 'gl_2c810cda', name: "015A livery 6", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '2c810cda'}},
+    {id: 'gl_6160879a', name: "015A livery 7", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '6160879a'}},
+    {id: 'gl_75d54939', name: "015A livery 8", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '75d54939'}},
+    {id: 'gl_887b3279', name: "015A livery 9", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '887b3279'}},
+    {id: 'gl_8ebc70ee', name: "015A livery 10", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '8ebc70ee'}},
+    {id: 'gl_992e390f', name: "015A livery 11", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: '992e390f'}},
+    {id: 'gl_b7544a6c', name: "015A livery 12", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'b7544a6c'}},
+    {id: 'gl_eab3b7a4', name: "015A livery 13", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'eab3b7a4'}},
+    {id: 'gl_fac38381', name: "015A livery 14", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'fac38381'}},
+    {id: 'gl_fff87b71', name: "015A livery 15", what: "A plane or helicopter livery (015A): in the game it can also show on the tyres", from: '8e6971d3', slots: {livery: 'fff87b71'}},
+    {id: 'gl_2c7d2850', name: "020 livery 1", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '2c7d2850'}},
+    {id: 'gl_4542caf5', name: "020 livery 2", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '4542caf5'}},
+    {id: 'gl_9343746c', name: "020 livery 3", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: '9343746c'}},
+    {id: 'gl_b08ad829', name: "020 livery 4", what: "A plane or helicopter livery (020): in the game it can also show on the tyres", from: '3f119114', slots: {livery: 'b08ad829'}},
+    {id: 'gl_a66effc6', name: "Dodo livery", what: "A plane or helicopter livery (Dodo): in the game it can also show on the tyres", from: 'ca495705', slots: {livery: 'a66effc6'}},
+    {id: 'gl_7fd6fb6d', name: "Duster livery", what: "A plane or helicopter livery (Duster): in the game it can also show on the tyres", from: '39d6779e', slots: {livery: '7fd6fb6d'}},
+    {id: 'gl_5efc84a9', name: "Mammatus livery 1", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '5efc84a9'}},
+    {id: 'gl_2d51b2d4', name: "Mammatus livery 2", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '2d51b2d4'}},
+    {id: 'gl_8bc08a6b', name: "Mammatus livery 3", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '8bc08a6b'}},
+    {id: 'gl_5261d622', name: "Mammatus livery 5", what: "A plane or helicopter livery (Mammatus): in the game it can also show on the tyres", from: '97e55d11', slots: {livery: '5261d622'}},
+    {id: 'gl_287682b4', name: "Maverick livery 1", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '287682b4'}},
+    {id: 'gl_7428ba8b', name: "Maverick livery 2", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '7428ba8b'}},
+    {id: 'gl_c9dd5b18', name: "Maverick livery 3", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'c9dd5b18'}},
+    {id: 'gl_58b833fa', name: "Maverick livery 4", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '58b833fa'}},
+    {id: 'gl_22bef118', name: "Maverick livery 5", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: '22bef118'}},
+    {id: 'gl_e4c36160', name: "Maverick livery 6", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'e4c36160'}},
+    {id: 'gl_ba41d17d', name: "Maverick livery 7", what: "A plane or helicopter livery (Maverick): in the game it can also show on the tyres", from: '9d0450ca', slots: {livery: 'ba41d17d'}},
+    {id: 'gl_82e64fa9', name: "Nimbus livery 1", what: "A plane or helicopter livery (Nimbus): in the game it can also show on the tyres", from: 'b2cf7250', slots: {livery: '82e64fa9'}},
+    {id: 'gl_c81c7231', name: "Nimbus livery 2", what: "A plane or helicopter livery (Nimbus): in the game it can also show on the tyres", from: 'b2cf7250', slots: {livery: 'c81c7231'}},
+    {id: 'gl_0e26dca7', name: "Police Maverick livery 1", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '0e26dca7'}},
+    {id: 'gl_196efd32', name: "Police Maverick livery 2", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '196efd32'}},
+    {id: 'gl_29de9a36', name: "Police Maverick livery 3", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '29de9a36'}},
+    {id: 'gl_6e476f3f', name: "Police Maverick livery 4", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '6e476f3f'}},
+    {id: 'gl_889d9d76', name: "Police Maverick livery 5", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: '889d9d76'}},
+    {id: 'gl_c052da86', name: "Police Maverick livery 6", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c052da86'}},
+    {id: 'gl_c7ebe897', name: "Police Maverick livery 7", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c7ebe897'}},
+    {id: 'gl_c93c64b8', name: "Police Maverick livery 8", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'c93c64b8'}},
+    {id: 'gl_e870d9f7', name: "Police Maverick livery 9", what: "A plane or helicopter livery (Police Maverick): in the game it can also show on the tyres", from: '1517d4d9', slots: {livery: 'e870d9f7'}},
+    {id: 'gl_320b477e', name: "Swift livery", what: "A plane or helicopter livery (Swift): in the game it can also show on the tyres", from: 'ebc24df2', slots: {livery: '320b477e'}},
+    {id: 'gl_2a180d50', name: "Volatus livery", what: "A plane or helicopter livery (Volatus): in the game it can also show on the tyres", from: '920016f1', slots: {livery: '2a180d50'}},
+    {id: 'gl_11da3ce8', name: "500 livery", what: "A boat livery (500): in the game it can also show on the tyres", from: '3c7261b2', slots: {livery: '11da3ce8'}},
+    {id: 'gl_28c72879', name: "Airgator livery 1", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '28c72879'}},
+    {id: 'gl_628dae3e', name: "Airgator livery 2", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '628dae3e'}},
+    {id: 'gl_96a28287', name: "Airgator livery 3", what: "A boat livery (Airgator): in the game it can also show on the tyres", from: '32e37f93', slots: {livery: '96a28287'}},
+    {id: 'gl_df8f4eb5', name: "Clarion livery", what: "A boat livery (Clarion): in the game it can also show on the tyres", from: '69f61675', slots: {livery: 'df8f4eb5'}},
+    {id: 'gl_0e60dc61', name: "Como livery 1", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: '0e60dc61'}},
+    {id: 'gl_305c416d', name: "Como livery 2", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: '305c416d'}},
+    {id: 'gl_bfa3a35e', name: "Como livery 3", what: "A boat livery (Como): in the game it can also show on the tyres", from: '3d961290', slots: {livery: 'bfa3a35e'}},
+    {id: 'gl_e74ae0d3', name: "Fortune livery", what: "A boat livery (Fortune): in the game it can also show on the tyres", from: '255fc509', slots: {livery: 'e74ae0d3'}},
+    {id: 'gl_180b18d1', name: "Hemming livery", what: "A boat livery (Hemming): in the game it can also show on the tyres", from: '4912da6a', slots: {livery: '180b18d1'}},
+    {id: 'gl_70a93936', name: "Kayak livery 1", what: "A boat livery (Kayak): in the game it can also show on the tyres", from: 'e593f7e3', slots: {livery: '70a93936'}},
+    {id: 'gl_786b110b', name: "Kayak livery 2", what: "A boat livery (Kayak): in the game it can also show on the tyres", from: 'e593f7e3', slots: {livery: '786b110b'}},
+    {id: 'gl_7ef247e6', name: "L20S livery 1", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '7ef247e6'}},
+    {id: 'gl_7f294bb1', name: "L20S livery 2", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '7f294bb1'}},
+    {id: 'gl_9c286e5f', name: "L20S livery 3", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: '9c286e5f'}},
+    {id: 'gl_b71e3cbe', name: "L20S livery 4", what: "A boat livery (L20S): in the game it can also show on the tyres", from: '928c8bbc', slots: {livery: 'b71e3cbe'}},
+    {id: 'gl_6f00ac4c', name: "Lure Predator livery 1", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '6f00ac4c'}},
+    {id: 'gl_98d69c59', name: "Lure Predator livery 2", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '98d69c59'}},
+    {id: 'gl_bad237a6', name: "Lure Predator livery 3", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'bad237a6'}},
+    {id: 'gl_c7960d78', name: "Lure Predator livery 4", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'c7960d78'}},
+    {id: 'gl_d81e46c4', name: "Lure Predator livery 5", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: 'd81e46c4'}},
+    {id: 'gl_9d091df3', name: "Lure Predator livery 6", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '9d091df3'}},
+    {id: 'gl_46f0f810', name: "Lure Predator livery 7", what: "A boat livery (Lure Predator): in the game it can also show on the tyres", from: '8332a49a', slots: {livery: '46f0f810'}},
+    {id: 'gl_0f7e5ca7', name: "Rhode livery 1", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '0f7e5ca7'}},
+    {id: 'gl_6f7cfddd', name: "Rhode livery 2", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '6f7cfddd'}},
+    {id: 'gl_72a42419', name: "Rhode livery 3", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '72a42419'}},
+    {id: 'gl_89d2d7be', name: "Rhode livery 4", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '89d2d7be'}},
+    {id: 'gl_8c22c914', name: "Rhode livery 5", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: '8c22c914'}},
+    {id: 'gl_a3f0034c', name: "Rhode livery 6", what: "A boat livery (Rhode): in the game it can also show on the tyres", from: 'f219af13', slots: {livery: 'a3f0034c'}},
+    {id: 'gl_72f65c0d', name: "Sea Enchantress livery 1", what: "A boat livery (Sea Enchantress): in the game it can also show on the tyres", from: '65ec9656', slots: {livery: '72f65c0d'}},
+    {id: 'gl_cd0e52cb', name: "Sea Enchantress livery 2", what: "A boat livery (Sea Enchantress): in the game it can also show on the tyres", from: '65ec9656', slots: {livery: 'cd0e52cb'}},
+    {id: 'gl_b57503d2', name: "Seashark livery 1", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: 'b57503d2'}},
+    {id: 'gl_3d16a477', name: "Seashark livery 2", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '3d16a477'}},
+    {id: 'gl_570fd895', name: "Seashark livery 3", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '570fd895'}},
+    {id: 'gl_e8631087', name: "Seashark livery 4", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: 'e8631087'}},
+    {id: 'gl_4ed49747', name: "Seashark livery 5", what: "A boat livery (Seashark): in the game it can also show on the tyres", from: 'c2974024', slots: {livery: '4ed49747'}},
     {id: 'snorkel', name: 'Snorkel (big)', what: 'The Sandking XL’s tall off-road air intake snorkel (the biggest of the game’s snorkels)', from: 'ddc0337e', slots: {snorkel: '609e6d36'}},
     {id: 'snorkel2', name: 'Snorkel (Rancher)', what: 'The ’86 Rancher’s snorkel pipe', from: '52db01e0', slots: {snorkel: '470c3a12'}},
     {id: 'snorkel3', name: 'Snorkel (Bison)', what: 'The Bison 1800’s snorkel pipe', from: '17b17bf8', slots: {snorkel: '355b16b0'}},
-    {id: 'stacks', name: 'Smoke stacks (monster truck)', what: 'The Marshall monster truck’s twin upright exhaust stacks, about 1.2 m tall, behind the cab', from: '49863e9c', slots: {exhaust: 'ffd97801'}},
+    {id: 'stacks', name: 'Smoke stacks (monster truck)', what: 'The Marshall monster truck’s twin vertical exhaust stacks, about 1.2 m tall, behind the cab', from: '49863e9c', slots: {exhaust: 'ffd97801'}},
     {id: 'stacks2', name: 'Bed smoke stacks', what: 'The Kamacho’s twin exhaust stacks in the truck bed, about 1 m tall', from: 'f8c2e0e7', slots: {exhaust: 'e821d57a'}},
     {id: 'stack1', name: 'Single tall exhaust stack', what: 'The ’82 Crawler’s single upright exhaust pipe', from: 'cf37bcc3', slots: {exhaust: 'b6bcb656'}},
-    {id: 'searchlight', name: 'Police spotlight', what: 'The Stanier G2 police car’s pillar spotlight', from: '33f2dea5', slots: {searchlight: '454727a6'}},
+    {id: 'searchlight', name: 'Police spotlight', what: 'The Stanier G2 police car’s A-pillar spotlight', from: '33f2dea5', slots: {searchlight: '454727a6'}},
   ];
   const pmPresetOn = (set, p) => { if (p.perf) return !!set[`perf:${p.id}`]; if (p.combo) return p.combo.every(id => { const q = PM_PRESETS.find(x => x.id === id); return q && pmPresetOn(set, q); }); const d = pmGarage()[p.from]; if (!d) return false;
     const inv = Object.fromEntries(Object.entries(d.slotNames || {}).map(([h, n]) => [n, h]));
