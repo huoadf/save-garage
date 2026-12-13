@@ -93,6 +93,17 @@ From 1.31.0 on, Save Garage installs new versions itself the next time you start
 [guide on savegarage.dev](https://savegarage.dev/guide). Start small: change a little, send it back and check it loads
 before you change more.
 
+## What's new in Save Garage Custom v1.60.1
+
+Built on top of upstream **Save Garage v1.60.1**, this custom fork adds:
+
+- **Two Separate Car Studios:** Switch cleanly between **`Save Garage 1.60.1`** (rounded purple Save Garage look) and **`My Mods Custom`** (dark square-cornered orange Workshop look with local HQ 3D model import via `mm-hq.zip` + upstream LOD 0 HD models).
+- **All 118 One-Click Presets & Quick Mods Restored:** Full `PM_PRESETS` catalog including all 18 **Wheel & Window Glitches** (`Aircraft tyres`, `Train axles`, `Invisible wheels`, `Balloon slicks`, `Pitch black glass`, `Far camera`, etc.), tank/APC/heli guns, aircraft parts, and combo presets.
+- **Dedicated `Strip` Tab:** One-click remove/restore factory parts (plate, hood, roof, bumpers, fenders, doors, side panels, spoiler, trunk, exhaust) directly from the car.
+- **Universal 3D Hover Overlay:** Hover over any car in Studio or Garage, plates, paint swatches, or steering/camber angles (with a live top-down wheel-angle diagram) for an instant preview matching the active theme.
+- **Expanded GTA Base Standout Images:** 251 exact GTA Base Standout vehicle photos + 18 labeled base-model images served via local `/api/gtabase-img` proxy, preserving click-to-open interactive 3D previews.
+- **Lucia ↔ Mandy + Safe Revert, Trunks (up to 16 slots), Weapon Auto-Fit/Equip Fixes, and Signed Auto-Updating Windows EXE.**
+
 ## What's new in 1.57.0
 
 The full list is in the [release notes](https://github.com/NotHGM/save-garage/releases) and the
