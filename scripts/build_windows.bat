@@ -14,5 +14,6 @@ python -m PyInstaller "%ROOT%\engine\main.py" --name SaveGarage --noconsole --on
   --hidden-import runpy --hidden-import urllib.parse ^
   --hidden-import charlooks --hidden-import charlookscache --hidden-import charlooksdata --hidden-import charlooksnpc --hidden-import charlooksworn --hidden-import characterlooks ^
   --hidden-import npcdress --hidden-import npcgarments --hidden-import npcpiecedata --hidden-import npcpieces --hidden-import mmhq --hidden-import mandy --hidden-import mmchar ^
+  --hidden-import keepawake --hidden-import missionbios --hidden-import missionbios_gtabase --hidden-import missions --hidden-import privports --hidden-import vodka ^
   --hidden-import xbox_cloud.controller --hidden-import xbox_cloud.native_bridge --hidden-import xbox_cloud.storage --hidden-import xbox_cloud.transport ^
   --collect-all cryptography --collect-all psutil --collect-all webview
