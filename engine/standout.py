@@ -190,7 +190,7 @@ RECIPE_NOTES[_QUAD_K] = 'Custom Street Blazer build imported from a vehicle file
 _MONSTER_SULTAN_K = (0x39da2754, 0xfb700b6a)
 _MONSTER_SULTAN_REC = {
     'name': 'Monster Sultan',
-    'source': 'Custom Off-Road Build - Elite (+0.09 Lift + Sizing 6 Mudslinger)',
+    'source': 'Custom All-Terrain Monster (+0.09 Lift, AllTerrain3A, Road+0.1/OffRoad+0.07/Drag-0.08, Supercharged)',
     'item': 0x207709b7,
     'spec': 0xe9ac8678,
     'saved_preset': 0,
@@ -211,17 +211,17 @@ _MONSTER_SULTAN_REC = {
         0xb5b05fd4, 0x58b6bea4, 0x6ea34e7b, 0x08d3879e, 0x32258bb7, 0xb78e4262, 0x09ad1256, 0x80dea2ce,
         0x24d289d8, 0x79bd3c46, 0x052ab420, 0x1d1d89b0, 0x5d67555c, 0xfbeeadd2, 0xd3916a67, 0x235bc303,
         0x44303696, 0x9bfd07da, 0x82ee83b8, 0xa8770f49, 0xdf853ea8, 0xf7fdef5a, 0x391fe107, 0xde9bf080,
-        0x8ee67f1f, 0x312fcc96, 0x33ab00cf, 0x8b708ac8, 0xcfb3a050, 0xcc136e67, 0xe3f888f4, 0xcdc6cd1e,
+        0x8ee67f1f, 0x312fcc96, 0x33ab00cf, 0x8b708ac8, 0xcfb3a050, 0x151aa2d5, 0xe3f888f4, 0xcdc6cd1e,
         0x2cc959a4, 0xf8c67b0e, 0x77bafcfe, 0x33f70e84, 0x989c34da, 0xd7d735bc, 0x2c12f116, 0xea173b25,
         0xf99325a2, 0xc0e8e684, 0xacedd49b, 0xfa62e35f, 0xde6c6db6, 0x83f17461, 0x951d9c0c, 0x3d6b5b2b,
         0x19f49b7b, 0x5f312008, 0xc7962957, 0x7d777e13, 0x754630e6, 0xc39c5a1d, 0xfe29ce9e, 0xc3598ea2,
         0x450f1938, 0xcd483452, 0xd063ced8, 0x7d72166d, 0x26c65390, 0x82b443e2, 0xd9359958, 0x6f2fdc35,
-        0x73070847, 0xf3228b66,
+        0x73070847, 0xf3228b66, 0x35b6a877, 0xa543027c, 0x15420fd1, 0x63859d31,
     ),
     'children': (),
-    'checksum': 0x174d913c,
+    'checksum': 0x0c65a752,
 }
-RECIPE_NOTES[_MONSTER_SULTAN_K] = 'Lifted Off-Road Build - Elite Sultan (+0.09 ride height, Sizing 6 Mudslinger rims, rim scale -0.1).'
+RECIPE_NOTES[_MONSTER_SULTAN_K] = 'Lifted All-Terrain Monster Sultan: +0.09 ride height, AllTerrain3A tyres, +0.1 road grip, +0.07 off-road grip, -0.08 drag, smooth suspension damping, Supercharger + Stage 4 Engine + Turbo.'
 CUSTOM = {_GUFFY_K: _GUFFY_REC, _QUAD_K: _QUAD_REC, _MONSTER_SULTAN_K: _MONSTER_SULTAN_REC, **meggapresets.RECIPES}
 PLATES = {**PLATES, **meggapresets.PLATES}
 RECIPES = {**RECIPES, **CUSTOM}
