@@ -14482,7 +14482,7 @@
       put.push(...(m.put || []).filter(w => !off.has(w)));
       drop.push(...(m.drop || []));
       for (const r of m.rows || []) rows[r.slot] = r;
-      for (const [wk, cnt] of Object.entries(m.stack || {})) if (/^[0-9a-f]{8}$/.test(wk) && Number.isInteger(cnt) && cnt >= 0 && cnt <= 10) stack[wk] = cnt;
+      for (const [wk, cnt] of Object.entries(m.stack || {})) if (/^[0-9a-f]{8}$/.test(wk) && Number.isInteger(cnt) && cnt >= 0 && cnt <= 100) stack[wk] = cnt;
     }
     const P = [...new Set(put)].filter(w => /^[0-9a-f]{8}$/.test(w)), R = Object.values(rows);
     return {put: P, drop: [...new Set(drop)].filter(w => /^[0-9a-f]{8}$/.test(w) && !P.includes(w)), ...(R.length ? {rows: R} : {}), ...(Object.keys(stack).length ? {stack} : {})};
@@ -14493,7 +14493,7 @@
     const x = a?.mmswap, ok = v => Array.isArray(v) ? v.map(w => String(w).toLowerCase()).filter(w => /^[0-9a-f]{8}$/.test(w)) : [];
     if (!x || typeof x !== 'object' || a.record !== 'donor' || a.edition || a.standout || a.armed) return null;
     const put = ok(x.put), drop = ok(x.drop), rows = Array.isArray(x.rows) ? x.rows.filter(r => r && /^[0-9a-f]{8}$/.test(String(r.item)) && typeof r.slot === 'string') : [];
-    const stack = x.stack && typeof x.stack === 'object' ? Object.fromEntries(Object.entries(x.stack).filter(([w, c]) => /^[0-9a-f]{8}$/.test(w) && Number.isInteger(c) && c >= 0 && c <= 10)) : {};
+    const stack = x.stack && typeof x.stack === 'object' ? Object.fromEntries(Object.entries(x.stack).filter(([w, c]) => /^[0-9a-f]{8}$/.test(w) && Number.isInteger(c) && c >= 0 && c <= 100)) : {};
     return put.length || drop.length || rows.length || Object.keys(stack).length ? {saved: {clean: true, saved: true, from: '', put, drop, ...(rows.length ? {rows} : {}), ...(Object.keys(stack).length ? {stack} : {})}} : null;
   }
   function gaAddMods(a) {
@@ -19422,13 +19422,13 @@
       const cur = words.filter(x => x === w).length;
       const pend = pm['mg:stack:' + w]?.stack?.[w];
       const active = pend != null ? pend : cur;
-      const btns = [0, 1, 2, 3, 5, 10].map(n =>
+      const btns = [0, 1, 2, 3, 5, 10, 20, 50, 100].map(n =>
         `<button type="button" class="st-chip${active === n ? ' is-on' : ''}${pend != null && pend === n ? ' is-changed' : ''}" data-act="st-stack-pick" data-w="${w}" data-n="${n}">${n === 0 ? 'Off' : `${n}x`}</button>`
       ).join('');
-      return `<div class="st-row st-row-wide" style="flex-wrap:wrap;gap:6px"><div style="flex:1;min-width:170px"><div class="st-row-n">${esc(label)}</div><div class="st-note" style="margin:0">${esc(desc)}${cur ? ` · on car: ${cur}x` : ''}</div></div><div class="st-chips" style="margin:0">${btns}</div></div>`;
+      return `<div class="st-row st-row-wide st-stack-row" style="flex-wrap:wrap;gap:6px"><div class="st-stack-info" style="flex:1;min-width:170px"><div class="st-row-n">${esc(label)}</div><div class="st-note" style="margin:0">${esc(desc)}${cur ? ` · on car: ${cur}x` : ''}</div></div><div class="st-chips" style="margin:0">${btns}</div></div>`;
     }).join('');
     return `<h4 class="st-gh">${esc(T('Part & Stat Stacker'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
-      <p class="st-note">Stack bulletproof tyres/windows/body, ride height lift, torque, grip, or downforce (1x–10x) onto this car.</p>
+      <p class="st-note">Stack bulletproof tyres/windows/body, ride height lift, torque, grip, or downforce (1x–100x) onto this car.</p>
       ${rows}`;
   }
   function stArmorUi(s, car) {
@@ -20105,6 +20105,7 @@
     if (a === 'st-stack-pick') {
       const car = geCar();
       if (!car) return;
+      const l = main.querySelector('.st .st-list'); ST.y = l ? l.scrollTop : 0;   // keep scroll on toggle (keepY is declared later in this fn)
       stStackPick(s, car, b.dataset.w, +b.dataset.n);
       geRefresh(); return;
     }

@@ -2670,7 +2670,7 @@ def _swap_spec(raw, cap=None):
     stack = {}
     for wk, cnt in stack_raw.items():
         wh = _hexid(wk, 'mod_unknown_part')
-        if not wh or type(cnt) is not int or not (0 <= cnt <= 10):
+        if not wh or type(cnt) is not int or not (0 <= cnt <= 100):
             raise fl.FeatureError('bad_request')
         if cnt > 0 and wh in (set(TRACKER_WORDS) | set(TRACKER_ITEMS) | set(OMITTED_PARTS)):
             raise fl.FeatureError('mod_tracker')
@@ -2769,17 +2769,22 @@ def _protection_weak(words):
 
 
 def _protection_stacked(words):
-    return bool(words) and PROTECTION_WORDS.issubset(words) and \
-        sum(w in PROTECTION_WORDS for w in words) == len(PROTECTION_WORDS)
+    # All five protection words present. Extra stacked copies are allowed (the Part & Stat Stacker writes copies on
+    # purpose and they work in game), so this does NOT require exactly five total: a stacked-up car still counts as
+    # the recognised stack, so Make Bulletproof changes on it — including turning it off — are not refused.
+    return bool(words) and PROTECTION_WORDS.issubset(words)
 
 
 def _protection_ok(words):
-    # No armour word twice, at most one lower body grade, and one tyre grade unless all five parts are there (a
-    # recognised stack). The two body grades _03 and _04 together are the tested body (BODY ARMOUR GRADES).
+    # At most one lower body grade, and one tyre grade unless all five parts are there (a recognised stack). The two
+    # body grades _03 and _04 together are the tested body (BODY ARMOUR GRADES). Stacked duplicate copies of a
+    # protection word are allowed: the Part & Stat Stacker writes copies on purpose and they work in game, so having
+    # the managed/factory part and a stacked custom copy at once must not block the save. Count distinct armour
+    # grades, not copies (duplicates alone are no longer rejected).
     if not words:
         return False
-    ws = [w for w in words if w in ARMOUR_WORDS]
-    if len(ws) != len(set(ws)) or sum(w in BODY_LOW for w in ws) > 1:
+    ws = {w for w in words if w in ARMOUR_WORDS}
+    if sum(w in BODY_LOW for w in ws) > 1:
         return False
     return _protection_stacked(words) or sum(w in PROTECTION['tyres'] for w in ws) <= 1
 
