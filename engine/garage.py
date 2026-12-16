@@ -2659,18 +2659,29 @@ SWAP_ROW_SLOTS = ('engine', 'brakediscs')       # EXPCODES' FORK: performance ro
 
 
 def _swap_spec(raw, cap=None):
-    if not isinstance(raw, dict) or set(raw) - {'put', 'drop', 'rows'}:
+    if not isinstance(raw, dict) or set(raw) - {'put', 'drop', 'rows', 'stack'}:
         raise fl.FeatureError('bad_request')
     put = raw.get('put') or []
     drop = raw.get('drop') or []
     rows = raw.get('rows') or []                         # EXPCODES' FORK: performance rows [{'item': hex, 'slot': 'engine'|'brakediscs'}]
+    stack_raw = raw.get('stack') or {}
+    if not isinstance(stack_raw, dict) or len(stack_raw) > 24:
+        raise fl.FeatureError('bad_request')
+    stack = {}
+    for wk, cnt in stack_raw.items():
+        wh = _hexid(wk, 'mod_unknown_part')
+        if not wh or type(cnt) is not int or not (0 <= cnt <= 10):
+            raise fl.FeatureError('bad_request')
+        if cnt > 0 and wh in (set(TRACKER_WORDS) | set(TRACKER_ITEMS) | set(OMITTED_PARTS)):
+            raise fl.FeatureError('mod_tracker')
+        stack[wh] = cnt
     if not isinstance(rows, list) or len(rows) > 4 or any(not isinstance(x, dict) or set(x) != {'item', 'slot'} or
                                                           x['slot'] not in SWAP_ROW_SLOTS for x in rows):
         raise fl.FeatureError('bad_request')
     rows = [{'item': _hexid(x['item'], 'mod_unknown_part'), 'slot': x['slot']} for x in rows]
     if any(not x['item'] or x['item'] in TRACKER_ITEMS for x in rows) or len({x['slot'] for x in rows}) != len(rows):
         raise fl.FeatureError('mod_unknown_part')
-    if not isinstance(put, list) or not isinstance(drop, list) or not (put or drop or rows) or len(put) + len(drop) > (cap or SWAP_MAX):
+    if not isinstance(put, list) or not isinstance(drop, list) or not (put or drop or rows or stack) or len(put) + len(drop) > (cap or SWAP_MAX):
         raise fl.FeatureError('bad_request')
     put = [_hexid(w, 'mod_unknown_part') for w in put]
     drop = [_hexid(w, 'mod_unknown_part') for w in drop]
@@ -2678,7 +2689,8 @@ def _swap_spec(raw, cap=None):
         raise fl.FeatureError('mod_unknown_part')
     if set(put) & (set(TRACKER_WORDS) | set(TRACKER_ITEMS) | set(OMITTED_PARTS)):
         raise fl.FeatureError('mod_tracker')
-    return {'put': list(dict.fromkeys(put)), 'drop': list(dict.fromkeys(w for w in drop if w not in put)), 'rows': rows}
+    return {'put': list(dict.fromkeys(put)), 'drop': list(dict.fromkeys(w for w in drop if w not in put)), 'rows': rows,
+            **({'stack': stack} if stack else {})}
 
 
 def _swap_changes(st, sw):
@@ -2717,6 +2729,8 @@ def _swap_changes(st, sw):
         at = sum(1 for w in words[:at] if w not in drop)
     new = [w for w in sw['put'] if w not in kept]
     kept[at if at is not None else len(kept):at if at is not None else len(kept)] = new
+    for w, cnt in (sw.get('stack') or {}).items():
+        kept = [x for x in kept if x != w] + [w] * cnt
     if set(kept) & set(TRACKER_WORDS) - set(st['words']):
         raise fl.FeatureError('verify_failed')
     return kept, remove
@@ -4387,12 +4401,12 @@ def _choice(choice):
     sw_raw = sw_raw + mm_legacy
     swaps = []
     for x in sw_raw:
-        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'put', 'drop', 'rows'}:
+        if not isinstance(x, dict) or 'key' not in x or set(x) - {'key', 'put', 'drop', 'rows', 'stack'}:
             raise fl.FeatureError('bad_request')
         key = _hexid(x['key'], 'bad_request')
         if not key or any(e['key'] == key for e in swaps):
             raise fl.FeatureError('bad_request')
-        swaps.append({'key': key, 'mmswap': _swap_spec({k: x[k] for k in ('put', 'drop', 'rows') if k in x})})
+        swaps.append({'key': key, 'mmswap': _swap_spec({k: x[k] for k in ('put', 'drop', 'rows', 'stack') if k in x})})
     # EXPCODES' FORK: forced, part swaps no longer need Experimental
     bp = choice.get('bulletproof', [])
     if not isinstance(bp, list):

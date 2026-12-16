@@ -14394,7 +14394,7 @@
       for (const x of e.specs || []) if (/^[0-9a-f]{8}$/.test(String(x?.key)) && typeof x.police === 'boolean') g.specs[x.key] = x.police;
       for (const tr of e.trunks || []) if (/^[0-9a-f]{16}$/i.test(String(tr?.guid || ''))) g.trunks[String(tr.guid).toLowerCase()] = structuredClone(tr);
       // EXPCODES' FORK: the part swaps saved before (start fresh, merges, liveries) come back too, so a reopened save shows what was written
-      for (const x of [...(e.mmSwaps || []), ...(e.partSwaps || []).filter(x => x && (x.put || x.drop))]) if (/^[0-9a-f]{8}$/.test(String(x?.key))) g.mm[x.key] = {saved: {clean: true, saved: true, from: '', put: [...(x.put || [])], drop: [...(x.drop || [])], ...(x.rows?.length ? {rows: x.rows} : {})}};
+      for (const x of [...(e.mmSwaps || []), ...(e.partSwaps || []).filter(x => x && (x.put || x.drop))]) if (/^[0-9a-f]{8}$/.test(String(x?.key))) g.mm[x.key] = {saved: {clean: true, saved: true, from: '', put: [...(x.put || [])], drop: [...(x.drop || [])], ...(x.rows?.length ? {rows: x.rows} : {}), ...(x.stack && Object.keys(x.stack).length ? {stack: {...x.stack}} : {})}};
     }
     // picks without a spot counted by model and look (1.56.0: a plain Tempesta pick hid a police Tempesta coming in)
     const lookKey = a => `${String(a.model || '').toLowerCase()}:${a.police === true ? 'p' + String(a.variant || '') : a.policeSpec === true ? 's' : ''}`;
@@ -14475,10 +14475,17 @@
   // the first spot left), so a car without a spot never takes one picked for another
   // EXPCODES' FORK: one car's studio edits as one put/drop swap (with the performance rows they name)
   function mmFlat(set) {
-    const put = [], drop = [], rows = {};
-    for (const m of Object.values(set || {})) { if (!m || m.hidden || m.gone) continue; const off = new Set([...(m.offW || []), ...(m.goneW || [])]); put.push(...(m.put || []).filter(w => !off.has(w))); drop.push(...(m.drop || [])); for (const r of m.rows || []) rows[r.slot] = r; }
+    const put = [], drop = [], rows = {}, stack = {};
+    for (const m of Object.values(set || {})) {
+      if (!m || m.hidden || m.gone) continue;
+      const off = new Set([...(m.offW || []), ...(m.goneW || [])]);
+      put.push(...(m.put || []).filter(w => !off.has(w)));
+      drop.push(...(m.drop || []));
+      for (const r of m.rows || []) rows[r.slot] = r;
+      for (const [wk, cnt] of Object.entries(m.stack || {})) if (/^[0-9a-f]{8}$/.test(wk) && Number.isInteger(cnt) && cnt >= 0 && cnt <= 10) stack[wk] = cnt;
+    }
     const P = [...new Set(put)].filter(w => /^[0-9a-f]{8}$/.test(w)), R = Object.values(rows);
-    return {put: P, drop: [...new Set(drop)].filter(w => /^[0-9a-f]{8}$/.test(w) && !P.includes(w)), ...(R.length ? {rows: R} : {})};
+    return {put: P, drop: [...new Set(drop)].filter(w => /^[0-9a-f]{8}$/.test(w) && !P.includes(w)), ...(R.length ? {rows: R} : {}), ...(Object.keys(stack).length ? {stack} : {})};
   }
   // EXPCODES' FORK: an added car's Mod-shop picks, less the slots its studio edits cover (those write the list themselves)
   // EXPCODES' FORK: an add's mmswap as kept in an edit, back as its studio edits (as the parked cars' mmSwaps come back)
@@ -14486,7 +14493,8 @@
     const x = a?.mmswap, ok = v => Array.isArray(v) ? v.map(w => String(w).toLowerCase()).filter(w => /^[0-9a-f]{8}$/.test(w)) : [];
     if (!x || typeof x !== 'object' || a.record !== 'donor' || a.edition || a.standout || a.armed) return null;
     const put = ok(x.put), drop = ok(x.drop), rows = Array.isArray(x.rows) ? x.rows.filter(r => r && /^[0-9a-f]{8}$/.test(String(r.item)) && typeof r.slot === 'string') : [];
-    return put.length || drop.length || rows.length ? {saved: {clean: true, saved: true, from: '', put, drop, ...(rows.length ? {rows} : {})}} : null;
+    const stack = x.stack && typeof x.stack === 'object' ? Object.fromEntries(Object.entries(x.stack).filter(([w, c]) => /^[0-9a-f]{8}$/.test(w) && Number.isInteger(c) && c >= 0 && c <= 10)) : {};
+    return put.length || drop.length || rows.length || Object.keys(stack).length ? {saved: {clean: true, saved: true, from: '', put, drop, ...(rows.length ? {rows} : {}), ...(Object.keys(stack).length ? {stack} : {})}} : null;
   }
   function gaAddMods(a) {
     if (!a.mods || !Object.keys(a.mods).length) return null;
@@ -14530,7 +14538,7 @@
     const partSwaps = Object.entries(g.swaps || {}).map(([key, x]) => [key, Object.fromEntries(Object.entries(x || {}).filter(([sl, p]) => p?.part && !(sl in (g.mods?.[key] || {}))).map(([sl, p]) => [sl, p.part]))])
       .filter(([, set]) => Object.keys(set).length).map(([key, set]) => ({key, set}));
     // EXPCODES' FORK: Merge Cars (its own key, so 1.55's partSwaps stay): each car's g.mm picks become one put/drop swap
-    const mmSwaps = Object.entries(g.mm || {}).map(([key, set]) => ({key, ...mmFlat(set)})).filter(x => x.put.length || x.drop.length || x.rows?.length);
+    const mmSwaps = Object.entries(g.mm || {}).map(([key, set]) => ({key, ...mmFlat(set)})).filter(x => x.put.length || x.drop.length || x.rows?.length || (x.stack && Object.keys(x.stack).length));
     const sirens = Object.entries(g.sirens || {}).filter(([, x]) => gaSirenOk(x)).map(([key, sp]) => ({key, ...gaSirenOk(sp)}));
     // 1.57.0 PAINT FINISH: experimental, so the edit says so
     const finishes = Object.entries(g.finish || {}).filter(([, it]) => /^[0-9a-f]{8}$/.test(String(it))).map(([key, finish]) => ({key, finish}));
@@ -14556,7 +14564,7 @@
   const gaSig = e => e ? JSON.stringify([(e.add || []).map(a => [a.model, a.spotAuto ? '' : a.spot || '', a.record || '', !!a.edition, gaPlateNorm(a.plate), !!a.police, a.variant || '', a.standout || '']).sort(), [...(e.properties?.give || [])].sort(), !!e.experimental,
     (e.plates || []).map(p => [p.key, gaPlateNorm(p.to)]).sort(), (e.upgrades || []).map(u => [u.key, [...(u.add || [])].sort()]).sort(),
     [...(e.remove || [])].sort(), (e.replace || []).map(r => [r.key, r.model, !!r.police, r.variant || '', r.standout || '', !!r.policeSpec]).sort(), [...(Array.isArray(e.untag) ? e.untag : [])].sort(), !!e.tracker, [...(e.untrack || [])].sort(), String(e.renumber || ''),
-    (e.mods || []).map(m => [m.key, Object.entries(m.set || {}).sort(), !!m.force]).sort(), (e.partSwaps || []).map(m => [m.key, Object.entries(m.set || {}).sort()]).sort(), (e.mmSwaps || []).map(m => [m.key, m.put, m.drop]).sort(), (e.finishes || []).map(x => [x.key, x.finish]).sort(), (e.sirens || []).map(x => [x.key, x.bar ?? '', x.livery ?? '', x.lights ?? '', !!x.sound]).sort(),
+    (e.mods || []).map(m => [m.key, Object.entries(m.set || {}).sort(), !!m.force]).sort(), (e.partSwaps || []).map(m => [m.key, Object.entries(m.set || {}).sort()]).sort(), (e.mmSwaps || []).map(m => [m.key, m.put, m.drop, Object.entries(m.stack || {}).sort()]).sort(), (e.finishes || []).map(x => [x.key, x.finish]).sort(), (e.sirens || []).map(x => [x.key, x.bar ?? '', x.livery ?? '', x.lights ?? '', !!x.sound]).sort(),
     (e.owners || []).map(x => [x.key, x.owner ?? '']).sort(), (e.moves || []).map(x => [x.key, x.to]),
     (e.shared || []).map(x => [JSON.stringify(x.car || {}), x.spot || '', x.replace || '', x.plate || '', (x.name || []).join(',')]).sort(),
     (e.add || []).map(a => [Object.entries(a.mods || {}).sort(), a.siren?.bar ?? '', a.siren?.livery ?? '', a.siren?.lights ?? '', !!a.siren?.sound, a.owner ?? '', a.slotModel ?? '', !!a.policeSpec, !!a.armed, JSON.stringify(a.trunkEdit ?? null), a.bulletproof ?? null, JSON.stringify(a.mmswap || null)]),
@@ -19388,9 +19396,44 @@
     gaTidy(s.file);
     return true;
   }
+  const ST_STACK_ITEMS = [
+    ['814a5969', 'Bulletproof Tyres', 'cmn_tyre_armour_statmod_bulletproof_01'],
+    ['b8f23806', 'Bulletproof Windows', 'cmn_windows_statmod_bulletproof_01'],
+    ['f9951ee2', 'Bulletproof Body (_03)', 'cmn_body_armour_statmod_bulletproof_03'],
+    ['df853ea8', 'Lift (+0.09 Ride Height)', 'fSuspensionRaise +0.09'],
+    ['83fd8e1a', 'Stage 4 Torque (+160)', 'fEngineTorqueMultiplier +160'],
+    ['35b6a877', 'Dual Grip (+0.1 Road / +0.07 Off-Road)', 'Drag -0.08 · Smooth Damp'],
+    ['7d4602ed', 'Road Grip (+0.15)', 'fRoadTractionPeak +0.15'],
+    ['fc452fa8', 'Off-Road Grip (+0.10 / +0.15)', 'fOffRoadTraction +0.10/+0.15'],
+    ['95d5c9bb', 'Downforce (+0.6)', 'fMaxDownforceScale +0.6'],
+  ];
+  function stStackPick(s, car, word, cnt) {
+    const st = pmStore(s.file, car, true), hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const cur = (car.v?.mods?.words || []).filter(w => (typeof w === 'number' ? hex(w) : String(w).toLowerCase()) === word).length;
+    if (cnt === cur) delete st['mg:stack:' + word];
+    else st['mg:stack:' + word] = {from: car.model, slot: 'stack:' + word, part: word, put: [], drop: [], stack: {[word]: cnt}, mg: true};
+    pmDropEmpty(s.file, car); gaTidy(s.file);
+  }
+  function stStackUi(s, car) {
+    if (!car || car.kind === 'model') return '';
+    const pm = pmStore(s.file, car, false) || {}, hex = x => (x >>> 0).toString(16).padStart(8, '0');
+    const words = (car.v?.mods?.words || []).map(w => typeof w === 'number' ? hex(w) : String(w).toLowerCase());
+    const rows = ST_STACK_ITEMS.map(([w, label, desc]) => {
+      const cur = words.filter(x => x === w).length;
+      const pend = pm['mg:stack:' + w]?.stack?.[w];
+      const active = pend != null ? pend : cur;
+      const btns = [0, 1, 2, 3, 5, 10].map(n =>
+        `<button type="button" class="st-chip${active === n ? ' is-on' : ''}${pend != null && pend === n ? ' is-changed' : ''}" data-act="st-stack-pick" data-w="${w}" data-n="${n}">${n === 0 ? 'Off' : `${n}x`}</button>`
+      ).join('');
+      return `<div class="st-row st-row-wide" style="flex-wrap:wrap;gap:6px"><div style="flex:1;min-width:170px"><div class="st-row-n">${esc(label)}</div><div class="st-note" style="margin:0">${esc(desc)}${cur ? ` · on car: ${cur}x` : ''}</div></div><div class="st-chips" style="margin:0">${btns}</div></div>`;
+    }).join('');
+    return `<h4 class="st-gh">${esc(T('Part & Stat Stacker'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
+      <p class="st-note">Stack bulletproof tyres/windows/body, ride height lift, torque, grip, or downforce (1x–10x) onto this car.</p>
+      ${rows}`;
+  }
   function stArmorUi(s, car) {
     const x = stArmorOf(s, car);
-    if (!x) return '';
+    if (!x) return stStackUi(s, car);
     const exp = gaExpOn(s.file), pending = x.on != null, n = stArmorN(s, x);
     const parts = pending ? [] : x.a ? (x.edit ? gaBuildProtection(s.file, x.a) : []) : x.v.protection || [];
     const val = pending ? `${gaProtectionSummary(null, x.on)} · ${T('not saved yet')}`
@@ -19400,7 +19443,7 @@
     return `<h4 class="st-gh">${esc(T('Bulletproof'))} <span class="st-only">${esc(T('Experimental'))}</span></h4>
       <p class="st-note">${esc(T(GA_BP_WHAT))} ${esc(T(GA_BP_TESTED))}</p>
       <button type="button" class="st-row st-row-wide${pending ? ' is-changed' : n ? ' is-mod' : ''}" data-act="st-armor" aria-pressed="${n >= 3}"${why ? ' disabled' : ''}><span class="st-row-n">${esc(T('Make Bulletproof'))}</span><span class="st-row-v" data-no-i18n>${esc(val)}</span></button>
-      <p class="st-note">${esc(T(why || 'Both grades of tyres and armour can be stacked from this car in Your garages.'))}${!why && x.v?.protectionWeak ? ' ' + esc(T(GA_BP_WEAK)) : ''}</p>`;
+      <p class="st-note">${esc(T(why || 'Both grades of tyres and armour can be stacked from this car in Your garages.'))}${!why && x.v?.protectionWeak ? ' ' + esc(T(GA_BP_WEAK)) : ''}</p>${stStackUi(s, car)}`;
   }
   function gaBulletproofMount(root) {
     // HTML has no indeterminate attribute. Leave mixed boxes unchecked so Space completes the set.
@@ -20059,6 +20102,12 @@
   function stAct(b) {
     const a = b.dataset.act, s = slotOf(S.slot);
     if (!s) return;
+    if (a === 'st-stack-pick') {
+      const car = geCar();
+      if (!car) return;
+      stStackPick(s, car, b.dataset.w, +b.dataset.n);
+      geRefresh(); return;
+    }
     if (a === 'st-strip-restore') {
       const car = geCar();
       if (!car) return;
@@ -22870,6 +22919,15 @@
       return;
     }
     if (a === 'st-light') { keepY(); if (b.dataset.k) ST.back = ST.y; ST.light = b.dataset.k || ''; ST.q = ''; ST.y = b.dataset.k ? 0 : ST.back || 0; geRefresh(); return; }
+    if (a === 'st-stack-pick') {
+      const car = geCar();
+      if (!car) return;
+      keepY();
+      const before = stSnapHq(s.file), pmBefore = JSON.stringify(S.ga.ge.pm?.[car.id] || {});
+      stStackPick(s, car, b.dataset.w, +b.dataset.n);
+      ST.hist.push({...before, pm: pmBefore, car: car.id}); if (ST.hist.length > 100) ST.hist.shift(); ST.fut = [];
+      geRefresh(); return;
+    }
     if (a === 'st-armor') {             // BULLETPROOF (stArmorUi), one Undo step
       GE.pick = null;
       const car = geCar();
