@@ -251,12 +251,12 @@ _MONSTER_SULTAN_AT_REC = {
         0xf99325a2, 0xc0e8e684, 0xacedd49b, 0xfa62e35f, 0xde6c6db6, 0x83f17461, 0x951d9c0c, 0x3d6b5b2b,
         0x19f49b7b, 0x5f312008, 0xc7962957, 0x7d777e13, 0x754630e6, 0xc39c5a1d, 0xfe29ce9e, 0xc3598ea2,
         0x450f1938, 0xcd483452, 0xd063ced8, 0x7d72166d, 0x26c65390, 0x82b443e2, 0xd9359958, 0x6f2fdc35,
-        0x73070847, 0xf3228b66, 0x35b6a877, 0xa543027c, 0x15420fd1, 0x63859d31,
+        0x73070847, 0xf3228b66, 0x35b6a877, 0xa543027c, 0x15420fd1, 0x63859d31, 0x95d5c9bb, 0xfc452fa8,
     ),
     'children': (),
-    'checksum': 0x5db0a91f,
+    'checksum': 0xa2d404c7,
 }
-RECIPE_NOTES[_MONSTER_SULTAN_AT_K] = 'Lifted All-Terrain Monster Sultan: +0.09 ride height, AllTerrain3A tyres, +0.1 road grip, +0.07 off-road grip, -0.08 drag, smooth suspension damping, Supercharger + Stage 4 Engine + Turbo.'
+RECIPE_NOTES[_MONSTER_SULTAN_AT_K] = 'Lifted All-Terrain Monster Sultan: +0.09 ride height, AllTerrain3A tyres, stacked +0.06 road / +0.17 off-road grip +0.6 downforce, smooth suspension damping, Supercharger + Stage 4 Engine + Turbo.'
 CUSTOM = {_GUFFY_K: _GUFFY_REC, _QUAD_K: _QUAD_REC, _MONSTER_SULTAN_K: _MONSTER_SULTAN_REC, _MONSTER_SULTAN_AT_K: _MONSTER_SULTAN_AT_REC, **meggapresets.RECIPES}
 PLATES = {**PLATES, **meggapresets.PLATES}
 RECIPES = {**RECIPES, **CUSTOM}
