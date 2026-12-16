@@ -1342,7 +1342,7 @@ PROPERTIES = (
     (0x3bb3ec12, 'garage', '', '', 0xbad2e902, ((0xac1c7a46, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x7f587594, 15, True, True, False),
     (0x6a1e2fa5, 'garage', '', 'Southside Storage', 0xbad2e902, ((0x7af61c90, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 15, True, False, True),
     (0x242f09fb, 'garage', '', '', 0xbad2e902, ((0xf8639559, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x6df5d2cf, 15, True, True, False),
-    (0xa5e222d4, 'edition', '', 'Crosstown Garage (GTA+: "Caledonia Boulevard Garage")', 0xbad2e902, ((0x66070d76, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 6, True, False, False),
+    (0xa5e222d4, 'edition', '', 'Caledonia Boulevard Garage', 0xbad2e902, ((0x66070d76, 0x8d67a626, 1, 0xb614395b, 2),), 'game', 0x6df5d2cf, 6, True, False, False),
     (0x3a65e599, 'edition', '', 'Paradise Garage (Ultimate Edition, likely)', 0xbad2e902, ((0xbd18c60d, 0x8d67a626, 1, 0xb614395b, 2), (0xbd18c60d, 0xbbaa729f, 3, 0xb614395b, 4)), 'game', 0x7f587594, 15, True, False, False),
     (0x6b73f22b, 'edition', '', 'Port Gellhorn Station Garage', 0xbad2e902, ((0xfb720888, 0x8d67a626, 1, 0xb614395b, 2),), 'game', None, None, True, False, False),
     (0x54b80379, 'unavailable', '', '', 0xbad2e902, ((0x1c1b96ff, 0x8d67a626, 1, 0xb614395b, 2),), 'mega', 0x6df5d2cf, 0, True, False, False),
